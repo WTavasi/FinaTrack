@@ -327,7 +327,7 @@
                         <viewLayoutGuide key="safeArea" id="ndp-sh-GA0"/>
                     </view>
                     <navigationItem key="navigationItem" id="gm4-QF-Cod">
-                        <barButtonItem key="rightBarButtonItem" style="plain" systemItem="add" id="nGb-ae-MA1">
+                        <barButtonItem key="rightBarButtonItem" systemItem="add" id="nGb-ae-MA1">
                             <color key="tintColor" red="0.1715358068" green="0.33261293349999999" blue="0.17625934009999999" alpha="1" colorSpace="custom" customColorSpace="displayP3"/>
                         </barButtonItem>
                     </navigationItem>
@@ -595,7 +595,7 @@
                         <viewLayoutGuide key="safeArea" id="UDL-gE-380"/>
                     </view>
                     <navigationItem key="navigationItem" id="zzH-a0-p5c">
-                        <barButtonItem key="rightBarButtonItem" style="plain" systemItem="add" id="edI-GH-8Qg">
+                        <barButtonItem key="rightBarButtonItem" systemItem="add" id="edI-GH-8Qg">
                             <color key="tintColor" red="0.1715358068" green="0.33261293349999999" blue="0.17625934009999999" alpha="1" colorSpace="custom" customColorSpace="displayP3"/>
                         </barButtonItem>
                     </navigationItem>
@@ -622,7 +622,7 @@
                                 <nil key="textColor"/>
                                 <nil key="highlightedColor"/>
                             </label>
-                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" image="head.profile.arrow.forward.and.visionpro" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="UnC-CF-vFF">
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" image="person.crop.circle.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="UnC-CF-vFF">
                                 <rect key="frame" x="16" y="143.66666666666669" width="49" height="49"/>
                                 <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
                                 <color key="tintColor" red="0.1715358068" green="0.33261293349999999" blue="0.17625934009999999" alpha="1" colorSpace="custom" customColorSpace="displayP3"/>
@@ -775,13 +775,13 @@
         <image name="FinaTrackLogo" width="512" height="512"/>
         <image name="goal_1" width="512" height="512"/>
         <image name="goals_3" width="512" height="512"/>
-        <image name="head.profile.arrow.forward.and.visionpro" catalog="system" width="106" height="128"/>
         <image name="house.fill" catalog="system" width="128" height="104"/>
         <image name="list.bullet.clipboard.fill" catalog="system" width="98" height="128"/>
         <image name="money_1" width="256" height="256"/>
         <image name="money_10" width="512" height="512"/>
         <image name="money_2" width="512" height="512"/>
         <image name="money_4" width="512" height="512"/>
+        <image name="person.crop.circle.fill" catalog="system" width="128" height="123"/>
         <image name="person.fill" catalog="system" width="128" height="120"/>
         <image name="triangle" width="512" height="512"/>
         <image name="xmark.octagon.fill" catalog="system" width="128" height="112"/>

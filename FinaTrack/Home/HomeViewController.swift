@@ -17,11 +17,14 @@ class HomeViewController: UIViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
+        //Displays a welcome message
         welcomeLabel.text = "Welcome, Wyclef!"
         
+        //These assign this specific view controller as the table view's delegate and data source
         tableView.delegate = self
         tableView.dataSource = self
         
+        //Adds plus button to navbar
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(addAccountTapped))
         
         updateTotalBalance()
@@ -33,17 +36,20 @@ class HomeViewController: UIViewController {
         totalBalanceLabel.text = "Total Balance: Kshs \(total)"
     }
     
-    //Action that adds new accounts when the user selects the "+" Button
+    //Opens an alert to input a new account name and initial balance when the plus is tapped
     @objc func addAccountTapped() {
         let alert = UIAlertController(title: "Add New Account", message: "Enter account name and initial balance", preferredStyle: .alert)
+        
+        //Textfield for account name
         alert.addTextField { textField in
             textField.placeholder = "Account Name"
         }
+        //Second textfield for accoount balance
         alert.addTextField { textField in
             textField.placeholder = "Initial Balance"
             textField.keyboardType = .decimalPad
         }
-        
+        //Action that then adds the new account
         let addAction = UIAlertAction(title: "Add", style: .default) { _ in
             guard let name = alert.textFields?[0].text, !name.isEmpty,
                   let balanceText = alert.textFields?[1].text, let balance = Double(balanceText) else {
@@ -51,9 +57,10 @@ class HomeViewController: UIViewController {
                 return
             }
             
-            // Add to AccountDataManager
+            //Creates and adds the new account to the data manager
             let newAccount = Account(name: name, balance: balance)
             AccountDataManager.shared.accounts.append(newAccount)
+            //The table view is then reloaded and updated
             self.tableView.reloadData()
             self.updateTotalBalance()
         }
