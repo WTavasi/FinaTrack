@@ -18,7 +18,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["identity", "audit"]
+  schemas  = ["identity", "audit", "queue"]
 }
 
 enum UserRole {
@@ -221,4 +221,18 @@ model AuditCheckpoint {
 
   @@map("checkpoints")
   @@schema("audit")
+}
+
+// ADR-0026: emails from identity to integrations. Identity: INSERT only; integrations:
+// SELECT and DELETE only. Rows are deleted when sent, or after 1 hour unsent.
+model MailOutbox {
+  /// @purpose Message id, also bound into the payload's encryption @retention Until sent, at most 1 hour
+  id        String   @id @db.Uuid
+  /// @purpose Recipient and message, encrypted with Vault key queue-mail [encrypted] @retention Until sent, at most 1 hour
+  payload   String
+  /// @purpose Send in order; drop messages older than 1 hour @retention Until sent, at most 1 hour
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("mail_outbox")
+  @@schema("queue")
 }

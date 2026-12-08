@@ -272,3 +272,41 @@ describe('VaultClient fails closed', () => {
     expect(() => new VaultClient({ address: 'http://vault.test:8200/v1/../x', credentialsDir })).toThrow();
   });
 });
+
+describe('VaultKeyProvider queue sealing (ADR-0026)', () => {
+  type Answer = Record<string, unknown> | null;
+  const calls: [string, string, unknown][] = [];
+  function stubbed(answer: () => Promise<Answer>): VaultKeyProvider {
+    calls.length = 0;
+    const request = (method: string, path: string, body?: unknown): Promise<Answer> => {
+      calls.push([method, path, body]);
+      return answer();
+    };
+    return new VaultKeyProvider({ request } as unknown as VaultClient);
+  }
+  const aad = Buffer.from('queue|mail|id');
+
+  it('encrypts through Transit with the associated data, and checks the answer', async () => {
+    const provider = stubbed(() => Promise.resolve({ ciphertext: 'vault:v1:QUJD' }));
+    expect(await provider.seal('queue-mail', Buffer.from('hi'), aad)).toBe('vault:v1:QUJD');
+    expect(calls[0]).toEqual(['POST', 'transit/encrypt/queue-mail', { plaintext: 'aGk=', associated_data: aad.toString('base64') }]);
+  });
+
+  it.each<[string, Answer]>([
+    ['no answer', null],
+    ['a plaintext echo', { ciphertext: 'hi' }],
+    ['an injected suffix', { ciphertext: 'vault:v1:QUJD\nx' }],
+  ])('refuses an encrypt answer with %s', async (_name, answer) => {
+    await expect(stubbed(() => Promise.resolve(answer)).seal('queue-mail', Buffer.from('hi'), aad)).rejects.toMatchObject({
+      reason: 'key_unavailable',
+    });
+  });
+
+  it('decrypts with the associated data; any Vault refusal is decryption_failed', async () => {
+    const provider = stubbed(() => Promise.resolve({ plaintext: 'aGk=' }));
+    expect((await provider.open('queue-mail', 'vault:v1:QUJD', aad)).toString()).toBe('hi');
+    expect(calls[0]).toEqual(['POST', 'transit/decrypt/queue-mail', { ciphertext: 'vault:v1:QUJD', associated_data: aad.toString('base64') }]);
+    const refusing = stubbed(() => Promise.reject(new Error('400')));
+    await expect(refusing.open('queue-mail', 'vault:v1:QUJD', aad)).rejects.toMatchObject({ reason: 'decryption_failed' });
+  });
+});

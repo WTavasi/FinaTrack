@@ -34,4 +34,10 @@ export interface KeyProvider {
   publicKey(kid: string): Promise<SigningKeyInfo>;
   /** Destroys the owner's keys. Everything encrypted under them becomes unreadable. */
   shred(owner: Owner): Promise<void>;
+  /**
+   * Encrypts with a named key the provider holds (ADR-0026: the mail queue). The caller's
+   * policy decides whether it may encrypt, decrypt or both; `aad` is authenticated, not stored.
+   */
+  seal(keyName: string, plaintext: Buffer, aad: Buffer): Promise<string>;
+  open(keyName: string, ciphertext: string, aad: Buffer): Promise<Buffer>;
 }

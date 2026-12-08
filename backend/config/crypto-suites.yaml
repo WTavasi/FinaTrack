@@ -8,6 +8,7 @@ defaults:
   device-signature: sig-ecdsa-p256-v1
   keyed-hash: kh-hmacsha256-v1
   password: pw-argon2id-v1 # gitleaks:allow (suite id, not a secret)
+  one-time-password: otp-totp-sha1-v1
 suites:
   - id: fld-aes256gcm-v1
     purpose: field-encryption
@@ -41,4 +42,10 @@ suites:
   - id: pw-argon2id-v1
     purpose: password
     algorithms: [Argon2id m=64MiB t=3 p=1]
+    status: active
+  # ADR-0005: RFC 6238 TOTP. Authenticator apps support HMAC-SHA-1, 6 digits, 30 seconds only;
+  # SHA-1 is safe in HMAC, and the secret (not the hash) is what protects the code.
+  - id: otp-totp-sha1-v1
+    purpose: one-time-password
+    algorithms: [HMAC-SHA-1, 6 digits, 30-second steps, ±1 step]
     status: active

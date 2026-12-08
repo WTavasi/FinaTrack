@@ -3,6 +3,7 @@ import { createPrisma, type PrismaClient } from '../../common/db/prisma';
 import { HealthModule } from '../../common/health/health.controller';
 import { JsonLogger } from '../../common/logging/json-logger';
 import { AuditStore } from './audit-store';
+import { EventsController } from './events.controller';
 
 const PRISMA = Symbol('PRISMA');
 const HOUR_MS = 60 * 60 * 1000;
@@ -49,11 +50,12 @@ class AuditScheduler implements OnModuleInit, OnApplicationShutdown {
 
 /**
  * Z5 Audit – audit-sink: append-only, hash-chained audit store (ADR-0011).
- * No HTTP route accepts events yet: callers authenticate with service tokens (ADR-0008),
- * which arrive with sign-in. Every route except health is denied (ADR-0010).
+ * Events arrive only through EventsController, from callers holding a service token
+ * (ADR-0008). Every other route except health is denied (ADR-0010).
  */
 @Module({
   imports: [HealthModule],
+  controllers: [EventsController],
   providers: [
     { provide: PRISMA, useFactory: () => createPrisma('audit_svc') },
     { provide: AuditStore, useFactory: (db: PrismaClient) => new AuditStore(db), inject: [PRISMA] },

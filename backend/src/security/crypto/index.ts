@@ -12,13 +12,17 @@ import {
   createPublicKey,
   hkdfSync,
   randomBytes,
+  randomInt,
+  randomUUID,
   verify as verifyAsymmetric,
   type KeyObject,
 } from 'node:crypto';
 import type { Envelope } from './envelope';
 import { CryptoError } from './errors';
 import { assertOwner, type KeyProvider } from './keys';
+import * as serviceToken from './service-token';
 import { requireActiveSuite, type SuiteConfig } from './suites';
+import * as totp from './totp';
 
 export { CryptoError } from './errors';
 export type { CryptoErrorReason } from './errors';
@@ -27,7 +31,11 @@ export type { Envelope } from './envelope';
 export type { KeyProvider, DataKey, SigningKeyInfo, Owner } from './keys';
 export { loadSuiteConfig, parseSuiteConfig, requireActiveSuite } from './suites';
 export type { Purpose, Suite, SuiteConfig, SuiteId } from './suites';
-export { hashPassword, needsRehash, verifyPassword } from './password';
+export { checkNewPassword, hashPassword, needsRehash, verifyPassword } from './password';
+export type { NewPasswordProblem } from './password';
+export { LocalKeyProvider } from './local-key-provider';
+export { SERVICES } from './service-token';
+export type { AllowedCall, Service, ServiceIdentityConfig, ServiceTokenClaims } from './service-token';
 
 /** Context binds a ciphertext to where it belongs (additional authenticated data). */
 export interface FieldContext {
@@ -37,7 +45,13 @@ export interface FieldContext {
 }
 
 export type SignaturePurpose = 'audit-checkpoint' | 'service-token' | 'export' | 'webhook';
-export type KeyedHashPurpose = 'email-lookup' | 'session-token' | 'audit-actor' | 'recovery-code';
+export type KeyedHashPurpose =
+  | 'email-lookup'
+  | 'session-token'
+  | 'audit-actor'
+  | 'recovery-code'
+  | 'email-code'
+  | 'rate-limit';
 
 interface CryptoState {
   readonly provider: KeyProvider;
@@ -56,6 +70,7 @@ export function configureCrypto(provider: KeyProvider, suites: SuiteConfig): voi
 /** Test helper: back to the unconfigured (fail-closed) state. */
 export function resetCryptoForTests(): void {
   state = null;
+  serviceToken.reset();
 }
 
 function current(): CryptoState {
@@ -72,6 +87,41 @@ export function randomToken(bytes: number): string {
     throw new CryptoError('invalid_argument');
   }
   return randomBytes(bytes).toString('base64url');
+}
+
+/** A random numeric code (e.g. the 6-digit email code). Uniform: no modulo bias. */
+export function randomDigits(length: number): string {
+  if (!Number.isInteger(length) || length < 6 || length > 10) throw new CryptoError('invalid_argument');
+  return Array.from({ length }, () => String(randomInt(10))).join('');
+}
+
+/** A random version 4 UUID, for record ids (never sequential, §6.1). */
+export function randomId(): string {
+  return randomUUID();
+}
+
+// Crockford base32 without I, L, O, U: easy to read and type.
+const RECOVERY_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
+
+/** §5.5: one recovery code, 50 random bits as `xxxxx-xxxxx`. Store only its keyed hash. */
+export function newRecoveryCode(): string {
+  const chars = Array.from({ length: 10 }, () => RECOVERY_ALPHABET[randomInt(RECOVERY_ALPHABET.length)]);
+  return `${chars.slice(0, 5).join('')}-${chars.slice(5).join('')}`;
+}
+
+// ADR-0004: what a device signs for every request. One definition, shared with the iOS app:
+//   FT-SIG-V1\n<METHOD>\n<path and query>\n<unix seconds>\n<nonce>\n<base64url SHA-256 of the body>
+export interface SignedRequestParts {
+  readonly method: string;
+  readonly path: string;
+  readonly timestamp: string;
+  readonly nonce: string;
+  readonly body: Buffer;
+}
+
+export function requestSigningInput(parts: SignedRequestParts): Buffer {
+  const bodyHash = createHash('sha256').update(parts.body).digest('base64url');
+  return Buffer.from(['FT-SIG-V1', parts.method, parts.path, parts.timestamp, parts.nonce, bodyHash].join('\n'), 'utf8');
 }
 
 // ADR-0024: one data key per owner; purpose-specific subkeys are derived from it, so
@@ -226,6 +276,62 @@ export function chainHash(previous: string | null, canonicalEvent: string): stri
     .update('\n', 'utf8')
     .update(canonicalEvent, 'utf8')
     .digest('base64url');
+}
+
+// ADR-0005: TOTP second factor (suite otp-totp-sha1-v1). The secret is stored with encryptField.
+const TOTP_SUITE = 'otp-totp-sha1-v1';
+
+/** A new authenticator secret (base32) and the otpauth:// URI for its QR code. */
+export function newTotpSecret(accountLabel: string): { secret: string; uri: string } {
+  requireActiveSuite(current().suites, TOTP_SUITE);
+  const secret = totp.newSecret();
+  return { secret, uri: totp.uri(secret, accountLabel) };
+}
+
+/** The matched time step (store it as last_used_step), or null. A used step never matches again. */
+export function verifyTotp(secret: string, code: string, lastUsedStep: number | null, nowMs = Date.now()): number | null {
+  requireActiveSuite(current().suites, TOTP_SUITE);
+  return totp.verify(secret, code, lastUsedStep, nowMs);
+}
+
+// ADR-0008, ADR-0026: service tokens, signed with this service's own Ed25519 key.
+
+/** Called once at start-up by services that call, or are called by, other services. */
+export function configureServiceIdentity(config: serviceToken.ServiceIdentityConfig): void {
+  requireActiveSuite(current().suites, SIGNATURE_SUITE);
+  serviceToken.configure(config);
+}
+
+/** A 5-minute token for one call to `audience`, optionally on behalf of a user. */
+export function issueServiceToken(audience: serviceToken.Service, op: string, userId?: string): string {
+  return serviceToken.issue(audience, op, userId);
+}
+
+/** The token's claims, or throws CryptoError `invalid_token`. */
+export function checkServiceToken(token: string, allowed: readonly serviceToken.AllowedCall[]): serviceToken.ServiceTokenClaims {
+  return serviceToken.check(token, allowed);
+}
+
+// ADR-0026: messages handed between services through a queue, encrypted with a Vault Transit
+// key the sender may only encrypt with and the receiver may only decrypt with.
+export type QueuePurpose = 'mail';
+const MAX_QUEUE_MESSAGE_BYTES = 16 * 1024;
+
+function queueAad(purpose: QueuePurpose, messageId: string): Buffer {
+  if (!/^[0-9a-f-]{36}$/.test(messageId)) throw new CryptoError('invalid_argument');
+  return Buffer.from(`queue|${purpose}|${messageId}`, 'utf8');
+}
+
+export async function sealQueueMessage(purpose: QueuePurpose, messageId: string, plaintext: string): Promise<string> {
+  const { provider } = current();
+  const data = Buffer.from(plaintext, 'utf8');
+  if (data.length === 0 || data.length > MAX_QUEUE_MESSAGE_BYTES) throw new CryptoError('invalid_argument');
+  return provider.seal(`queue-${purpose}`, data, queueAad(purpose, messageId));
+}
+
+export async function openQueueMessage(purpose: QueuePurpose, messageId: string, ciphertext: string): Promise<string> {
+  const { provider } = current();
+  return (await provider.open(`queue-${purpose}`, ciphertext, queueAad(purpose, messageId))).toString('utf8');
 }
 
 /** ADR-0012: crypto-shredding. Everything encrypted for this owner becomes unreadable. */

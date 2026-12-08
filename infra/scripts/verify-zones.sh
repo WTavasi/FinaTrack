@@ -166,7 +166,8 @@ echo "Migrations and audit log (ADR-0011, ADR-0024)"
 r=$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$(docker compose ps -aq migrate)" 2>/dev/null)
 [ "$r" = "exited 0" ] && ok "migrations ran and exited cleanly" || bad "migrate exit code (got: $r)"
 r=$(psql_super "select string_agg(name, ',' order by name) from meta.schema_migrations")
-[ "$r" = "0001_identity_and_audit.sql" ] && ok "migrations recorded: $r" || bad "migrations recorded (got: $r)"
+want=$(ls backend/prisma/migrations | grep -E '^[0-9]{4}_.*\.sql$' | sort | paste -sd, -)
+[ -n "$want" ] && [ "$r" = "$want" ] && ok "migrations recorded: $r" || bad "migrations recorded (got: $r, want: $want)"
 r=$(psql_super "select has_table_privilege('audit_svc','audit.events','UPDATE') or has_table_privilege('audit_svc','audit.events','DELETE') or has_table_privilege('audit_svc','audit.events','TRUNCATE')")
 [ "$r" = f ] && ok "audit_svc cannot update, delete or truncate audit events" || bad "audit_svc change rights (got $r)"
 r=$(psql_super "select count(*) from pg_trigger where tgrelid in ('audit.events'::regclass, 'audit.checkpoints'::regclass) and not tgisinternal")
@@ -188,6 +189,38 @@ expect_vault audit-sink GET kv/data/finatrack/deks/global 403 "" "audit-sink can
 expect_vault audit-sink POST transit/decrypt/owner-global 403 '{"ciphertext":"vault:v1:AA=="}' "audit-sink cannot unwrap data keys"
 expect_vault audit-sink GET transit/keys/sig-audit-checkpoint 200 "" "audit-sink can read the checkpoint public key"
 expect_vault portfolio GET kv/data/finatrack/deks/global no-credentials "" "portfolio has no Vault credentials"
+expect_vault identity POST transit/encrypt/queue-mail 200 '{"plaintext":"AA=="}' "identity can encrypt queued emails"
+expect_vault identity POST transit/decrypt/queue-mail 403 '{"ciphertext":"vault:v1:AA=="}' "identity cannot decrypt queued emails"
+expect_vault integrations POST transit/encrypt/queue-mail 403 '{"plaintext":"AA=="}' "integrations cannot encrypt queued emails"
+expect_vault integrations GET kv/data/finatrack/deks/global 403 "" "integrations cannot read data keys"
+expect_vault integrations POST transit/decrypt/owner-global 403 '{"ciphertext":"vault:v1:AA=="}' "integrations cannot unwrap data keys"
+
+echo "Service tokens and mail queue (ADR-0008, ADR-0026)"
+# http_status <service> <url> [header] -> status of a POST made from inside <service>.
+http_status() {
+  docker compose exec -T "$1" node -e '
+    const headers = { "content-type": "application/json" };
+    if (process.argv[2]) headers["x-service-token"] = process.argv[2];
+    fetch(process.argv[1], { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(3000) })
+      .then((r) => console.log(r.status), (e) => console.log(e.cause?.code ?? "error"));
+  ' "$2" "${3:-}" 2>/dev/null | tr -d '\r'
+}
+r=$(http_status gateway http://172.31.2.11:3000/internal/sign-in)
+[ "$r" = 401 ] && ok "identity refuses an internal call without a service token" || bad "identity without token (got $r)"
+r=$(http_status gateway http://172.31.2.11:3000/internal/sign-in "st1.e30.AAAA")
+[ "$r" = 401 ] && ok "identity refuses a forged service token" || bad "identity forged token (got $r)"
+r=$(http_status identity http://172.31.6.14:3000/internal/events)
+[ "$r" = 401 ] && ok "audit-sink refuses an event without a service token" || bad "audit-sink without token (got $r)"
+r=$(http_status portfolio http://172.31.6.14:3000/internal/events)
+[ "$r" = 401 ] && ok "audit-sink refuses portfolio (not an allowed caller)" || bad "audit-sink from portfolio (got $r)"
+r=$(psql_super "select has_table_privilege('identity_svc','queue.mail_outbox','SELECT') or has_table_privilege('identity_svc','queue.mail_outbox','DELETE')")
+[ "$r" = f ] && ok "identity can only add to the mail queue, not read it" || bad "identity queue rights (got $r)"
+r=$(psql_super "select has_table_privilege('integrations_svc','queue.mail_outbox','INSERT') or has_table_privilege('integrations_svc','queue.mail_outbox','UPDATE')")
+[ "$r" = f ] && ok "integrations can only read and remove from the mail queue" || bad "integrations queue rights (got $r)"
+r=$(psql_super "select has_schema_privilege('portfolio_svc','queue','USAGE') or has_schema_privilege('audit_svc','queue','USAGE')")
+[ "$r" = f ] && ok "no other service can use the queue schema" || bad "queue schema usage (got $r)"
+expect_closed identity 172.31.4.40 8025 "identity -> mailpit blocked"
+expect_closed gateway 172.31.4.40 8025 "gateway -> mailpit blocked"
 
 echo
 echo "$PASS passed, $FAIL failed, $WARN warnings"

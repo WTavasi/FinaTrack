@@ -63,6 +63,8 @@ export class SafeExceptionFilter implements ExceptionFilter {
       requestId,
       errorCode: code,
       errorName: exception instanceof Error ? exception.name : typeof exception,
+      // AppError details are fixed internal codes (e.g. `nonce_replayed`), never user input.
+      detail: exception instanceof AppError ? exception.detail : undefined,
       status,
     });
 

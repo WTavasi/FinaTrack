@@ -7,7 +7,7 @@
 set -eu
 export VAULT_ADDR=http://172.31.3.22:8200
 INIT=/vault/init/init.json
-SERVICES="identity audit-sink"
+SERVICES="identity audit-sink integrations"
 
 if [ ! -s "$INIT" ]; then
   echo "vault-init: initialising"
@@ -33,6 +33,10 @@ vault auth list | grep -q '^approle/' || vault auth enable approle >/dev/null
 # Audit checkpoint signing key (ADR-0011). The private key never leaves Vault.
 vault read transit/keys/sig-audit-checkpoint >/dev/null 2>&1 \
   || vault write -f transit/keys/sig-audit-checkpoint type=ed25519 >/dev/null
+
+# Mail queue key (ADR-0026): identity may only encrypt with it, integrations only decrypt.
+vault read transit/keys/queue-mail >/dev/null 2>&1 \
+  || vault write -f transit/keys/queue-mail type=aes256-gcm96 >/dev/null
 
 # Global data key for lookup hashes (email, session tokens, recovery codes).
 if ! vault kv get kv/finatrack/deks/global >/dev/null 2>&1; then

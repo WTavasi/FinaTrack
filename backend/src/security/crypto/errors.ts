@@ -10,7 +10,8 @@ export type CryptoErrorReason =
   | 'suite_not_active'
   | 'key_unavailable'
   | 'decryption_failed'
-  | 'busy';
+  | 'busy'
+  | 'invalid_token';
 
 export class CryptoError extends Error {
   readonly reason: CryptoErrorReason;

@@ -17,6 +17,7 @@ table and the code disagree. Add a code here and there in the same pull request.
 | Code | HTTP status | Meaning |
 | --- | --- | --- |
 | `validation_failed` | 400 | The request failed schema validation, was malformed or had unknown fields |
+| `password_not_allowed` | 400 | A new password is shorter than 12 characters, longer than 128, or on the breached-password list |
 | `unauthenticated` | 401 | No valid session, signature or nonce; also every non-public route in Phase 0 |
 | `forbidden` | 403 | Authenticated, but the role or an ABAC rule denies the action |
 | `step_up_required` | 403 | A fresh passkey or TOTP check is needed (DESIGN.md §5.4) |

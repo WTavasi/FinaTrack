@@ -84,6 +84,11 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': ['error', httpImports], 'no-restricted-globals': 'off' },
   },
   {
+    // ADR-0026: calls between services (private addresses only, service token on every call).
+    files: ['src/common/internal-http/**'],
+    rules: { 'no-restricted-imports': ['error', merge(cryptoImports, httpImports)], 'no-restricted-globals': 'off' },
+  },
+  {
     files: [INTEGRATIONS],
     rules: { 'no-restricted-imports': ['error', cryptoImports], 'no-restricted-globals': 'off' },
   },

@@ -1,9 +1,49 @@
-import { Module } from '@nestjs/common';
+import { Inject, Module, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { HealthModule } from '../../common/health/health.controller';
+import { InternalClient } from '../../common/internal-http/internal-client';
+import { createRedis, type Redis } from '../../common/redis/redis';
+import { AuthController } from './auth.controller';
+import { DeviceSignatureGuard, IDENTITY_CLIENT } from './device-signature.guard';
+import { EdgeStore } from './edge-store';
+
+const EDGE_REDIS = Symbol('EDGE_REDIS');
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set`);
+  return value;
+}
+
+class EdgeConnection implements OnModuleInit, OnApplicationShutdown {
+  constructor(@Inject(EDGE_REDIS) private readonly redis: Redis) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.redis.connect();
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.redis.close();
+  }
+}
 
 /**
- * Z1 Edge – gateway (BFF): TLS termination, request signature checks, rate limits, schema validation (ADR-0008).
- * Phase 0 skeleton: health endpoint only. Every other route is denied (ADR-0010).
+ * Z1 Edge – gateway (BFF): request signatures, nonces, rate limits and schema validation,
+ * then forwards to identity with service tokens (ADR-0004, ADR-0008, ADR-0020). It holds no
+ * user data and reaches no data store except edge-redis.
  */
-@Module({ imports: [HealthModule] })
+@Module({
+  imports: [HealthModule],
+  controllers: [AuthController],
+  providers: [
+    {
+      provide: EDGE_REDIS,
+      useFactory: () =>
+        createRedis({ host: required('EDGE_REDIS_HOST'), username: 'gateway', passwordSecret: 'edge_redis_gateway_password' }),
+    },
+    { provide: EdgeStore, inject: [EDGE_REDIS], useFactory: (redis: Redis) => new EdgeStore(redis) },
+    { provide: IDENTITY_CLIENT, useFactory: () => new InternalClient(required('IDENTITY_URL'), 'identity') },
+    DeviceSignatureGuard,
+    EdgeConnection,
+  ],
+})
 export class GatewayModule {}

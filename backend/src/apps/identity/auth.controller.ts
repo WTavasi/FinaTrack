@@ -1,0 +1,99 @@
+import { Body, Controller, Get, Headers, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import type { z } from 'zod';
+import * as contract from '../../common/contracts/auth';
+import { AppError } from '../../common/errors/app-error';
+import { serviceClaims, ServiceCall } from '../../security/policy/service-call.decorator';
+import { AuthService } from './auth.service';
+
+function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
+  const result = schema.safeParse(body);
+  if (!result.success) throw new AppError('validation_failed', 'body_invalid');
+  return result.data;
+}
+
+/** The device key the gateway verified the request signature with (ADR-0004). */
+function deviceKey(header: unknown): string {
+  return parse(contract.devicePublicKey, header);
+}
+
+/** The signed-in user the gateway resolved the session to; never from the client. */
+function userId(req: Request): string {
+  const sub = serviceClaims(req).sub;
+  if (!sub) throw new AppError('unauthenticated', 'service_token_without_user');
+  return sub;
+}
+
+const sessionToken = (header: unknown) => {
+  if (typeof header !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(header)) throw new AppError('unauthenticated', 'session_token_missing');
+  return header;
+};
+
+/**
+ * Identity's internal API. Only the gateway may call it, each route for one operation
+ * (ADR-0008); the gateway has already checked the device signature and nonce.
+ */
+@Controller('internal')
+export class AuthController {
+  constructor(@Inject(AuthService) private readonly auth: AuthService) {}
+
+  @Post('signup/start')
+  @ServiceCall('gateway', 'signup.start')
+  start(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.SignupStarted> {
+    return this.auth.startSignup(parse(contract.signupStart, body), deviceKey(key));
+  }
+
+  @Post('signup/verify-email')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'signup.verify-email')
+  async verifyEmail(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<void> {
+    const input = parse(contract.signupVerifyEmail, body);
+    await this.auth.verifySignupEmail(input.signupId, input.code, deviceKey(key));
+  }
+
+  @Post('signup/password')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'signup.password')
+  async password(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<void> {
+    const input = parse(contract.signupPassword, body);
+    await this.auth.setSignupPassword(input.signupId, input.password, deviceKey(key));
+  }
+
+  @Post('signup/totp')
+  @ServiceCall('gateway', 'signup.totp')
+  totp(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.TotpSetup> {
+    return this.auth.startSignupTotp(parse(contract.signupTotp, body).signupId, deviceKey(key));
+  }
+
+  @Post('signup/complete')
+  @ServiceCall('gateway', 'signup.complete')
+  complete(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.SignupCompleted> {
+    const input = parse(contract.signupComplete, body);
+    return this.auth.completeSignup(input.signupId, input.totpCode, input.deviceName, deviceKey(key));
+  }
+
+  @Post('sign-in')
+  @ServiceCall('gateway', 'auth.sign-in')
+  signIn(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.SignedIn> {
+    return this.auth.signIn(parse(contract.signIn, body), deviceKey(key));
+  }
+
+  @Post('sessions/resolve')
+  @ServiceCall('gateway', 'sessions.resolve')
+  resolve(@Headers('x-session-token') token: unknown): Promise<contract.ResolvedSession> {
+    return this.auth.resolveSession(sessionToken(token));
+  }
+
+  @Post('sign-out')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'auth.sign-out')
+  async signOut(@Req() req: Request, @Headers('x-session-token') token: unknown): Promise<void> {
+    await this.auth.signOut(userId(req), sessionToken(token));
+  }
+
+  @Get('me')
+  @ServiceCall('gateway', 'profile.read')
+  me(@Req() req: Request): Promise<contract.Profile> {
+    return this.auth.profile(userId(req));
+  }
+}
