@@ -16,8 +16,12 @@ A trailing `*` in a name matches the per-platform builds of the same package.
 | --- | --- | --- | --- | --- |
 | `@parcel/watcher*` | Dev only (Jest watch mode) | Prebuilt native binary; install script **denied** | File watching for `jest --watch` | Never in the runtime image (`pnpm prune --prod`); install script not run |
 | `@unrs/resolver-binding-*` | Dev only (Jest module resolution) | Prebuilt native binary (Rust, napi-rs) | Fast module resolution in Jest | Never in the runtime image; Rust implementation |
+| `prisma` | Dev and build only (CLI) | Preinstall script **denied** | Generates the typed client from `prisma/schema.prisma` at build time | Never in the runtime image; migrations are plain SQL applied by our own runner (`src/db/migrate.ts`), not `prisma migrate` |
+| `@prisma/engines` | Dev and build only (pulled in by `prisma`) | Postinstall script **denied** (it would download engine binaries) | None at run time: Prisma 7's TypeScript query compiler needs no Rust engine | Script not run, so nothing is downloaded; not in the runtime image |
+| `@prisma/client`, `@prisma/adapter-pg` | Runtime (identity, audit-sink) | None | Typed, parameterised database access (AGENTS.md: parameterised queries only) | Connects only to Postgres on the `data` network, as a per-service database role |
+| `pg` | Runtime (through `@prisma/adapter-pg`) | None (pure JavaScript; `pg-native` is not installed) | PostgreSQL wire protocol | Network access to Postgres only; 5-second statement timeout, 5 connections per service |
 
-Runtime image contents are checked by the SBOM attached to every CI build (DESIGN.md §11.2).
+Runtime images are scanned by Trivy in the `System` check; an SBOM is attached to release builds once a release pipeline exists.
 
 ## iOS
 
@@ -31,5 +35,5 @@ advertising SDKs).
 | `node:26-alpine` | Digest | Through zones only | Base for every backend service; npm and corepack removed from the runtime image |
 | `postgres:18-alpine` | Digest | `data` network only | |
 | `redis:8-alpine` | Digest | `data` network only | ACL users per service |
-| `hashicorp/vault:2.2.2` | Digest | `data` network only | Development mode locally |
+| `hashicorp/vault:2.2.2` | Digest | `data` network only | File storage; initialised and unsealed by the one-shot `vault-init` service (ADR-0024) |
 | Smokescreen v1.0.1 (built from source on `golang:1-alpine`, runs on `alpine:3`) | Release tag + base digests | The only container with a route out | ADR-0009 |

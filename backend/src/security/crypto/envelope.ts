@@ -11,7 +11,8 @@ const envelopeSchema = z.strictObject({
   v: z.literal(1),
   suite: z.enum(SUITE_IDS),
   kid: z.string().min(1).max(200).regex(/^[A-Za-z0-9:._/-]+$/),
-  nonce: base64url.min(1).max(64),
+  // Field ciphertexts always carry a nonce (checked by decryptField); signatures have none.
+  nonce: base64url.min(1).max(64).optional(),
   ct: base64url.min(1),
   aad: base64url.max(1024).optional(),
 });

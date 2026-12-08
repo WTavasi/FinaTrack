@@ -12,8 +12,10 @@ rules:
     languages: [typescript]
     severity: ERROR
     message: Cryptography only through backend/src/security/crypto (ADR-0007).
+    # Tests may use node:crypto to build fixtures (test keys, signatures), as in ESLint.
     paths:
-      exclude: [backend/src/security/crypto/]
+      include: [/backend/src/, /backend/scripts/]
+      exclude: [/backend/src/security/crypto/]
     pattern-either:
       - pattern: import $X from "node:crypto"
       - pattern: import { ... } from "node:crypto"
@@ -25,22 +27,24 @@ rules:
     languages: [typescript]
     severity: ERROR
     message: Outbound HTTP only from the integrations service through SafeHttpClient (ADR-0009).
+    # The Vault client is the one other caller: Vault is internal (data network), its address
+    # is validated and redirects are refused (ADR-0024). ESLint has the same exemption.
     paths:
-      include: [backend/src/]
-      exclude: [backend/src/apps/integrations/]
+      include: [/backend/src/]
+      exclude: [/backend/src/apps/integrations/, /backend/src/security/crypto/vault/]
     pattern: fetch(...)
   - id: cryptokit-outside-layer-swift
     languages: [swift]
     severity: ERROR
     message: Cryptography only through ios/FinaTrack/Security/Crypto (ADR-0007).
     paths:
-      include: [ios/]
-      exclude: [ios/FinaTrack/Security/Crypto/]
+      include: [/ios/]
+      exclude: [/ios/FinaTrack/Security/Crypto/]
     pattern-regex: '^\s*import\s+(CryptoKit|CommonCrypto)\b'
   - id: no-sms-provider
     languages: [generic]
     severity: ERROR
     message: SMS is never used for sign-in, step-up or recovery (ADR-0005).
     paths:
-      include: [backend/package.json, infra/egress/allowlist.yaml]
+      include: [/backend/package.json, /infra/egress/allowlist.yaml]
     pattern-regex: '(?i)\b(twilio|africastalking|africas-talking|vonage|nexmo|messagebird|sinch|plivo)\b'

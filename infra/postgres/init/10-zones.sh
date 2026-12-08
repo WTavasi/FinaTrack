@@ -9,7 +9,8 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
   -v identity_pw="$(secret identity_db_password)" \
   -v portfolio_pw="$(secret portfolio_db_password)" \
   -v integrations_pw="$(secret integrations_db_password)" \
-  -v audit_pw="$(secret audit_db_password)" <<'SQL'
+  -v audit_pw="$(secret audit_db_password)" \
+  -v migrator_pw="$(secret migrator_db_password)" <<'SQL'
 REVOKE ALL ON DATABASE finatrack FROM PUBLIC;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 
@@ -22,10 +23,20 @@ CREATE ROLE audit_svc        LOGIN PASSWORD :'audit_pw'        NOSUPERUSER NOCRE
 
 GRANT CONNECT ON DATABASE finatrack TO identity_svc, portfolio_svc, integrations_svc, audit_svc;
 
+-- ADR-0024: schema changes run as `migrator`, whose session role is the NOLOGIN owner, so
+-- every table it creates belongs to finatrack_owner. Only the one-shot migrate service has
+-- this password.
+CREATE ROLE migrator LOGIN PASSWORD :'migrator_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT finatrack_owner TO migrator;
+ALTER ROLE migrator SET role = 'finatrack_owner';
+GRANT CONNECT ON DATABASE finatrack TO migrator;
+
 CREATE SCHEMA identity     AUTHORIZATION finatrack_owner;
 CREATE SCHEMA portfolio    AUTHORIZATION finatrack_owner;
 CREATE SCHEMA integrations AUTHORIZATION finatrack_owner;
 CREATE SCHEMA audit        AUTHORIZATION finatrack_owner;
+-- Migration bookkeeping; no runtime role has access.
+CREATE SCHEMA meta         AUTHORIZATION finatrack_owner;
 
 -- Each runtime role reaches only its own schema.
 GRANT USAGE ON SCHEMA identity     TO identity_svc;

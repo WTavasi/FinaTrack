@@ -4,7 +4,6 @@ import {
   decryptField,
   encodeEnvelope,
   encryptField,
-  hashPassword,
   keyedHash,
   loadSuiteConfig,
   parseEnvelope,
@@ -13,7 +12,6 @@ import {
   requireActiveSuite,
   shredKey,
   signPayload,
-  verifyPassword,
   verifySignature,
 } from '../../src/security/crypto';
 
@@ -42,15 +40,13 @@ describe('randomToken', () => {
   });
 });
 
-describe('operations that need keys fail closed in Phase 0 (ADR-0010)', () => {
+describe('operations that need keys fail closed until configured (ADR-0010)', () => {
   const ctx = { table: 'users', column: 'email', ownerId: 'u' };
   const cases: [string, () => Promise<unknown>][] = [
     ['encryptField', () => encryptField('x', ctx)],
     ['decryptField', () => decryptField(parseEnvelope(validEnvelope), ctx)],
     ['signPayload', () => signPayload(new Uint8Array([1]), 'export')],
     ['verifySignature', () => verifySignature(new Uint8Array([1]), parseEnvelope(validEnvelope), 'export')],
-    ['hashPassword', () => hashPassword('correct horse battery')],
-    ['verifyPassword', () => verifyPassword('correct horse battery', null)],
     ['keyedHash', () => keyedHash('a@example.com', 'email-lookup')],
     ['shredKey', () => shredKey('kid')],
   ];

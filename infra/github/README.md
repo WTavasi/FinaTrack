@@ -4,6 +4,10 @@
 applied by the repository owner (settings cannot be changed from CI). The rules are switched off
 for now, and the daily drift check was removed with them (ADR-0022).
 
+It requires three status checks, which are the job names in `.github/workflows/ci.yml`:
+`Backend`, `Security scan` and `System`. Renaming a job means updating this file and the live
+rules in the same change, or pull requests wait forever for a check that no longer reports.
+
 Apply or update it (needs the GitHub CLI and admin rights):
 
 ```bash

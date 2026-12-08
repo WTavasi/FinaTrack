@@ -10,6 +10,7 @@ import { CryptoError } from './errors';
 export const SUITE_IDS = [
   'fld-aes256gcm-v1',
   'sig-ed25519-v1',
+  'sig-ecdsa-p256-v1',
   'sig-hybrid-ed25519-mldsa65-v1',
   'sig-slhdsa-v1',
   'kem-x25519-mlkem768-v1',
@@ -22,6 +23,7 @@ export type SuiteId = (typeof SUITE_IDS)[number];
 export const PURPOSES = [
   'field-encryption',
   'signature',
+  'device-signature',
   'archive-signature',
   'key-exchange',
   'keyed-hash',

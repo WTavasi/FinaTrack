@@ -26,15 +26,9 @@
         "strict_required_status_checks_policy": true,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
-          { "context": "Secret scan" },
-          { "context": "Repository checks" },
           { "context": "Backend" },
-          { "context": "SAST (Semgrep)" },
-          { "context": "Dependencies (OSV)" },
-          { "context": "Containers and SBOM" },
-          { "context": "Zones (docker compose)" },
-          { "context": "Analyze (javascript-typescript)" },
-          { "context": "Analyze (actions)" }
+          { "context": "Security scan" },
+          { "context": "System" }
         ]
       }
     }

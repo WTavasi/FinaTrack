@@ -1,5 +1,6 @@
 #!/bin/sh
-# Checks the running stack against ADR-0008 (trust zones) and ADR-0009 (egress).
+# Checks the running stack against ADR-0008 (trust zones), ADR-0009 (egress), ADR-0011
+# (append-only audit log) and ADR-0024 (key management and migrations).
 # Run from anywhere after `docker compose up -d --wait`. Exits non-zero on any failure.
 set -u
 cd "$(dirname "$0")/../.."
@@ -29,7 +30,14 @@ tcp() {
 }
 
 expect_open() { r=$(tcp "$1" "$2" "$3"); [ "$r" = open ] && ok "$4" || bad "$4 (got: $r)"; }
-expect_closed() { r=$(tcp "$1" "$2" "$3"); [ "$r" != open ] && ok "$4 ($r)" || bad "$4 (connection opened)"; }
+expect_closed() {
+  r=$(tcp "$1" "$2" "$3")
+  case "$r" in
+    open) bad "$4 (connection opened)" ;;
+    "") bad "$4 (no answer: is $1 running?)" ;;
+    *) ok "$4 ($r)" ;;
+  esac
+}
 
 # connect_via_proxy <target host:port> -> HTTP status of the proxy's answer to CONNECT
 connect_via_proxy() {
@@ -45,10 +53,21 @@ connect_via_proxy() {
 
 expect_proxy_denies() {
   r=$(connect_via_proxy "$1")
-  case "$r" in 2*) bad "proxy refuses $1 (got: $r)" ;; *) ok "proxy refuses $1 ($r)" ;; esac
+  case "$r" in "") bad "proxy refuses $1 (no answer: is integrations running?)" ;; 2*) bad "proxy refuses $1 (got: $r)" ;; *) ok "proxy refuses $1 ($r)" ;; esac
 }
 
 psql_super() { docker compose exec -T postgres psql -U postgres -d finatrack -tAc "$1" | tr -d '\r'; }
+
+# vault_as <service> <METHOD> <path> [json body] -> HTTP status, using that service's AppRole.
+vault_as() {
+  svc=$1
+  shift
+  docker compose exec -T "$svc" node - "$@" < infra/scripts/vault-probe.cjs 2>/dev/null | tr -d '\r'
+}
+expect_vault() {
+  r=$(vault_as "$1" "$2" "$3" ${5:+"$5"})
+  [ "$r" = "$4" ] && ok "$6" || bad "$6 (got: $r)"
+}
 
 echo "Edge (Z1)"
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health)
@@ -89,7 +108,11 @@ echo "$r" | grep -q NOPERM && ok "gateway user is limited to nonce: and rl: keys
 r=$(edge KEYS '*')
 echo "$r" | grep -q NOPERM && ok "gateway user cannot list keys" || bad "edge ACL command limit (got $r)"
 r=$(docker compose exec -T edge-redis redis-cli ping 2>&1 | tr -d '\r')
-echo "$r" | grep -q PONG && bad "edge-redis answered without authentication" || ok "edge-redis refuses unauthenticated clients"
+case "$r" in
+  *PONG*) bad "edge-redis answered without authentication" ;;
+  "") bad "edge-redis unauthenticated check (no answer: is edge-redis running?)" ;;
+  *) ok "edge-redis refuses unauthenticated clients" ;;
+esac
 r=$(docker compose exec -T edge-redis sh -c 'REDISCLI_AUTH="$(cat /run/secrets/edge_redis_healthcheck_password)" redis-cli --no-auth-warning --user healthcheck config get maxmemory-policy' 2>&1 | tr -d '\r' | tail -1)
 [ "$r" = noeviction ] && ok "edge-redis never evicts (noeviction)" || bad "edge-redis eviction policy (got $r)"
 
@@ -124,7 +147,11 @@ r=$(psql_super "select count(*) from pg_roles where rolname like '%_svc' and (ro
 r=$(psql_super "select string_agg(distinct privilege_type, ',') from (select (aclexplode(defaclacl)).privilege_type, (aclexplode(defaclacl)).grantee from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace where n.nspname = 'audit' and d.defaclobjtype = 'r') x where grantee = 'audit_svc'::regrole")
 [ "$r" = "INSERT,SELECT" ] && ok "audit_svc gets INSERT and SELECT only (ADR-0011)" || bad "audit_svc default privileges: $r"
 r=$(docker compose exec -T redis redis-cli ping 2>&1 | tr -d '\r')
-echo "$r" | grep -q PONG && bad "redis answered without authentication" || ok "redis refuses unauthenticated clients"
+case "$r" in
+  *PONG*) bad "redis answered without authentication" ;;
+  "") bad "redis unauthenticated check (no answer: is redis running?)" ;;
+  *) ok "redis refuses unauthenticated clients" ;;
+esac
 r=$(docker compose exec -T redis sh -c 'REDISCLI_AUTH="$(cat /run/secrets/redis_healthcheck_password)" redis-cli --no-auth-warning --user healthcheck get identity:x' 2>&1 | tr -d '\r')
 echo "$r" | grep -q NOPERM && ok "redis users are limited by ACL" || bad "redis ACL (got $r)"
 r=$(redis_as identity 172.31.3.21 identity redis_identity_password SET identity:verify-zones 1 EX 5)
@@ -133,6 +160,34 @@ r=$(redis_as identity 172.31.3.21 identity redis_identity_password GET portfolio
 echo "$r" | grep -q NOPERM && ok "identity cannot read portfolio's Redis keys" || bad "identity -> portfolio keys (got $r)"
 r=$(redis_as portfolio 172.31.3.21 portfolio redis_portfolio_password FLUSHALL)
 echo "$r" | grep -q NOPERM && ok "services cannot run dangerous Redis commands" || bad "portfolio FLUSHALL (got $r)"
+
+
+echo "Migrations and audit log (ADR-0011, ADR-0024)"
+r=$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$(docker compose ps -aq migrate)" 2>/dev/null)
+[ "$r" = "exited 0" ] && ok "migrations ran and exited cleanly" || bad "migrate exit code (got: $r)"
+r=$(psql_super "select string_agg(name, ',' order by name) from meta.schema_migrations")
+[ "$r" = "0001_identity_and_audit.sql" ] && ok "migrations recorded: $r" || bad "migrations recorded (got: $r)"
+r=$(psql_super "select has_table_privilege('audit_svc','audit.events','UPDATE') or has_table_privilege('audit_svc','audit.events','DELETE') or has_table_privilege('audit_svc','audit.events','TRUNCATE')")
+[ "$r" = f ] && ok "audit_svc cannot update, delete or truncate audit events" || bad "audit_svc change rights (got $r)"
+r=$(psql_super "select count(*) from pg_trigger where tgrelid in ('audit.events'::regclass, 'audit.checkpoints'::regclass) and not tgisinternal")
+[ "${r:-0}" -ge 2 ] && ok "append-only triggers on the audit tables ($r)" || bad "audit triggers (got $r)"
+r=$(psql_super "select string_agg(case when rolsuper or rolcreaterole or rolcreatedb or rolbypassrls then 'privileged' else 'plain' end, ',') from pg_roles where rolname = 'migrator'")
+[ "$r" = plain ] && ok "migrator role is not privileged" || bad "migrator privileges: $r"
+if docker compose exec -T audit-sink node dist/apps/audit-sink/cli.js selfcheck >/dev/null 2>&1; then
+  ok "audit-sink selfcheck: append, signed checkpoint, chain verifies"
+else
+  bad "audit-sink selfcheck (run it by hand to see the log)"
+fi
+
+echo "Keys (ADR-0024)"
+r=$(curl -s http://127.0.0.1:8200/v1/sys/health 2>/dev/null)
+[ -z "$r" ] && ok "vault is not published on the host" || bad "vault answered on the host"
+expect_vault identity GET kv/data/finatrack/deks/global 200 "" "identity can read the global wrapped data key"
+expect_vault identity POST transit/sign/sig-audit-checkpoint 403 '{"input":"AA=="}' "identity cannot sign audit checkpoints"
+expect_vault audit-sink GET kv/data/finatrack/deks/global 403 "" "audit-sink cannot read data keys"
+expect_vault audit-sink POST transit/decrypt/owner-global 403 '{"ciphertext":"vault:v1:AA=="}' "audit-sink cannot unwrap data keys"
+expect_vault audit-sink GET transit/keys/sig-audit-checkpoint 200 "" "audit-sink can read the checkpoint public key"
+expect_vault portfolio GET kv/data/finatrack/deks/global no-credentials "" "portfolio has no Vault credentials"
 
 echo
 echo "$PASS passed, $FAIL failed, $WARN warnings"

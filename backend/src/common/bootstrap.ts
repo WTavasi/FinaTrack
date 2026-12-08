@@ -4,6 +4,7 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { ConfigError, loadConfig, type ServiceName } from './config/env';
+import { configureCryptoFromEnv } from './crypto-setup';
 import { SafeExceptionFilter } from './errors/safe-exception.filter';
 import { requestIdMiddleware } from './http/request-id';
 import { JsonLogger } from './logging/json-logger';
@@ -46,7 +47,12 @@ export async function createServiceApp(name: ServiceName, rootModule: Type<unkno
 }
 
 /** Entry point for every service. Any start-up failure exits non-zero (fail closed). */
-export async function startService(name: ServiceName, rootModule: Type<unknown>): Promise<void> {
+export interface StartOptions {
+  /** Connect the crypto layer to Vault (ADR-0024). Without it, key operations fail closed. */
+  readonly crypto?: boolean;
+}
+
+export async function startService(name: ServiceName, rootModule: Type<unknown>, options: StartOptions = {}): Promise<void> {
   const logger = new JsonLogger(name);
   process.on('unhandledRejection', (reason) => {
     logger.event('error', 'unhandled_rejection', { errorName: reason instanceof Error ? reason.name : typeof reason });
@@ -54,6 +60,7 @@ export async function startService(name: ServiceName, rootModule: Type<unknown>)
   });
   try {
     const config = loadConfig(process.env, name);
+    if (options.crypto) configureCryptoFromEnv();
     const app = await createServiceApp(name, rootModule, logger);
     await app.listen(config.port, config.host);
     logger.event('info', 'service_started', { status: 'listening', dataRegion: config.dataRegion });

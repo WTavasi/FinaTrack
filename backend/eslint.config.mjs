@@ -51,7 +51,7 @@ const bannedSyntax = [
 ];
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'jest.config.js'] },
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'jest.config.js', 'src/generated/**'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
@@ -78,12 +78,20 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': ['error', httpImports] },
   },
   {
+    // ADR-0024: the crypto layer's Vault client is the one non-integrations HTTP caller.
+    // Vault is an internal Z3 service, never the internet.
+    files: ['src/security/crypto/vault/**'],
+    rules: { 'no-restricted-imports': ['error', httpImports], 'no-restricted-globals': 'off' },
+  },
+  {
     files: [INTEGRATIONS],
     rules: { 'no-restricted-imports': ['error', cryptoImports], 'no-restricted-globals': 'off' },
   },
   {
     files: ['test/**', 'scripts/**'],
     rules: {
+      // Tests generate keys to exercise the crypto layer; HTTP stays restricted.
+      'no-restricted-imports': ['error', httpImports],
       'no-console': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
