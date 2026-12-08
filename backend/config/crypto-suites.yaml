@@ -1,5 +1,5 @@
 # ADR-0007: cryptographic suites are configuration, not code.
-# Changing a default is a security-sensitive change (ADR-0017: 24-hour wait).
+# Changing a default is a security-sensitive change (ADR-0017: self-review checklist).
 # "planned" suites are recognised in envelopes but cannot encrypt or sign new data.
 version: 1
 defaults:

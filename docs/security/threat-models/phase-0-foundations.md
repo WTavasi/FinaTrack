@@ -68,7 +68,7 @@ flowchart LR
 | **S**poofing | A container pretends to be `identity` on the data network | Services bind to their zone address, so `identity`'s HTTP port is not reachable from `data`. Service tokens arrive in Phase 1 (ADR-0008) | `verify-zones.sh`: integrations → identity refused |
 | **T**ampering | A malicious dependency runs an install script | pnpm denies install scripts unless allowed in `pnpm-workspace.yaml` and listed in the dependency register; 1-day minimum release age; lockfile frozen in CI | `dependency-register.mts` in CI |
 | **T**ampering | A hijacked GitHub Action tag | Every action pinned to a commit SHA; scanners run from images pinned by digest | Review; Dependabot proposes updates |
-| **R**epudiation | An ADR control is changed quietly | ADR guard fails a PR that touches marked code without naming the ADR; 24-hour wait for security-sensitive PRs; signed commits required | `adr-guard.mts`, ruleset |
+| **R**epudiation | An ADR control is changed quietly | ADR guard fails a PR that touches marked code without naming the ADR; self-review checklist for security-sensitive PRs; SSH-signed commits required (ADR-0021) | `adr-guard.mts`, ruleset |
 | **I**nformation disclosure | Error response leaks a stack trace, SQL or email | Global safe error filter; body-parser errors routed through it; logger redacts sensitive keys; client request ids ignored | `http-safety.spec.ts`, `logger.spec.ts` |
 | **I**nformation disclosure | App switcher shows balances | Opaque privacy cover whenever the scene is not active | Manual check; Phase 1 adds a UI test with app lock |
 | **I**nformation disclosure | SSRF to Vault, Redis or cloud metadata | Only `integrations` has a route out, via Smokescreen; explicit deny ranges | `verify-zones.sh` egress section |
@@ -92,7 +92,7 @@ place for the first model in Phase 1.
 | 3 | ~~The gateway needs Redis, but Z1 must not reach Z3~~ | Resolved by [ADR-0020](../../adr/0020-edge-only-redis.md) | A separate `edge-redis` on an internal `edge-data` network that only the gateway joins; no eviction, no persistence, no personal data. Checked by `verify-zones.sh` |
 | 4 | Service tokens and Vault AppRoles are not wired | Phase 1 scope | Zone binding and network separation in the meantime; no service has any data to protect yet |
 | 5 | Vault runs in dev mode (in memory, root token) | Development only | Root token never given to services; production Vault decided with hosting (§4.6) |
-| 6 | The 24-hour wait uses the commit's committer date, which an author can set | Simplest reliable signal in Actions | Signed commits make it attributable; revisit when a second reviewer joins |
+| 6 | No cooling-off before security changes merge ([ADR-0021](../../adr/0021-no-merge-wait-ssh-signed-commits.md) removed the 24-hour wait) | One developer; the wait slowed every change without adding a reviewer | Required checks, the self-review checklist and signed commits remain; add required reviews when a second reviewer joins |
 | 7 | CodeQL needs the repository to be public, or GitHub Advanced Security | Licensing | Semgrep stays as the SAST gate either way |
 | 8 | Swahili strings are machine-drafted and marked `needs_review` | No reviewer yet | Native-speaker review before launch (Phase 6) |
 | 9 | Bundle id `com.example.FinaTrack` is a placeholder carried over from v1 | Unchanged until enrolment | Choose the real reverse-DNS id with the Apple Developer account (§19, item 1) |

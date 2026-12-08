@@ -44,8 +44,6 @@ jobs:
     name: Repository checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    outputs:
-      security_sensitive: ${{ steps.adr.outputs.security_sensitive }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,32 +73,7 @@ jobs:
           # Passed through env, never interpolated into the script (no injection from PR text).
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/ci/adr-guard.mts --base "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
-
-  security-wait:
-    name: Security-sensitive wait (ADR-0017)
-    needs: repo-checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.repo-checks.outputs.security_sensitive == 'true'
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - name: Require 24 hours since the last commit on security-sensitive pull requests
-        if: needs.repo-checks.outputs.security_sensitive == 'true'
-        run: |
-          last=$(git log -1 --format=%ct HEAD)
-          now=$(date +%s)
-          age=$(( (now - last) / 3600 ))
-          if [ "$age" -lt 24 ]; then
-            echo "::error::Security-sensitive change: last commit is ${age}h old. Re-run this job after 24h and complete the self-review checklist (ADR-0017)."
-            exit 1
-          fi
-          echo "Last commit is ${age}h old."
-      - if: needs.repo-checks.outputs.security_sensitive != 'true'
-        run: echo "Not security-sensitive."
+        run: node scripts/ci/adr-guard.mts --base "$BASE_SHA"
 
   backend:
     name: Backend

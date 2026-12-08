@@ -695,9 +695,11 @@ AGENTS.md                 Rules for coding assistants
 ### 11.3 Separation of duties
 
 Solo developer, so compensating controls apply
-([ADR-0017](../adr/0017-solo-developer-separation-of-duties.md)): protected `main`, pull
-requests only, all gates required, 24-hour wait on security-sensitive changes, signed
+([ADR-0017](../adr/0017-solo-developer-separation-of-duties.md), amended by
+[ADR-0021](../adr/0021-no-merge-wait-ssh-signed-commits.md)): protected `main`, pull requests
+only, all gates required, a self-review checklist on security-sensitive changes, SSH-signed
 commits, CI-only deployment with manual approval, `CODEOWNERS` ready for a second reviewer.
+There is no waiting period before merging.
 
 ### 11.4 Dependency register
 
@@ -1053,6 +1055,7 @@ STRIDE is applied at each trust boundary at system level here, and again per fea
 | Risk | Why it remains | Treatment |
 | --- | --- | --- |
 | No independent human reviewer | Solo developer | Compensating controls (ADR-0017); add reviewer when possible |
+| No cooling-off before security changes merge | Removed to keep one developer moving (ADR-0021) | Required checks, self-review checklist, signed commits; required reviews when a second person joins |
 | Tier 1 identity can be faked on a compromised device | Client-side checks are inherently forgeable | Tier 1 never unlocks money movement |
 | No App Attest or passkeys until paid account | Free Apple account | Actions requiring attestation stay disabled (ADR-0018) |
 | Provider API outages and format changes | Outside our control | Stale marking; versioned parsers; monitoring |

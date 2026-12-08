@@ -29,10 +29,11 @@ records explain **why** it works that way.
 | [0014](0014-money-representation-and-fx.md) | Money as integer minor units with ISO 4217 codes; explicit FX | Accepted |
 | [0015](0015-identity-verification-tiers.md) | Identity verification in tiers, with on-device document checks | Accepted |
 | [0016](0016-statement-import-on-device.md) | Statements are parsed on the device and never uploaded | Accepted |
-| [0017](0017-solo-developer-separation-of-duties.md) | Compensating controls for separation of duties with one developer | Accepted |
+| [0017](0017-solo-developer-separation-of-duties.md) | Compensating controls for separation of duties with one developer | Accepted (wait and signing amended by 0021) |
 | [0018](0018-apple-capabilities-feature-flags.md) | Paid Apple capabilities behind feature flags until enrolment | Accepted |
 | [0019](0019-ai-policy-gateway.md) | Any AI assistant sits behind a deterministic Policy Gateway | Proposed (deferred) |
 | [0020](0020-edge-only-redis.md) | A separate, edge-only Redis for gateway rate limits and request nonces | Accepted (amends 0008) |
+| [0021](0021-no-merge-wait-ssh-signed-commits.md) | No waiting period before merging; commits signed with SSH | Accepted (amends 0017) |
 
 ## Writing a new ADR
 

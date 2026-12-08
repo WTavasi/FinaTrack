@@ -1,10 +1,9 @@
 // ADR-0001 confirmation: a pull request that changes a file carrying `ADR-NNNN` markers must
 // name every one of those ADRs in its description. ADR-0017: such changes are also
-// security-sensitive and wait 24 hours, so this script reports them for the workflow.
+// security-sensitive, so this script counts them as a reminder to complete the self-review.
 //
-// Usage: PR_BODY="..." node scripts/ci/adr-guard.mts --base <base-sha> [--github-output <file>]
+// Usage: PR_BODY="..." node scripts/ci/adr-guard.mts --base <base-sha>
 
-import { appendFileSync } from 'node:fs';
 import { argValue, fail, git } from './lib.mts';
 
 const MARKER = /ADR-(\d{4})/g;
@@ -59,9 +58,6 @@ function main(): void {
     }
     if (markers.size > 0 || SENSITIVE_PATHS.some((re) => re.test(path))) sensitive.push(path);
   }
-
-  const outputFile = argValue('--github-output');
-  if (outputFile) appendFileSync(outputFile, `security_sensitive=${sensitive.length > 0 ? 'true' : 'false'}\n`);
 
   const missing = missingFromBody(required.keys(), body);
   if (missing.length > 0) {

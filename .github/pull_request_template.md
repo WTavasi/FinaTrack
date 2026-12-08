@@ -19,9 +19,9 @@ Does this change touch a control named in an ADR? <!-- yes / no -->
 - [ ] Tap budget, Dynamic Type, Dark Mode, VoiceOver, Reduce Motion; English and Swahili strings
 - [ ] DESIGN.md and any new ADRs updated in this pull request
 
-## Self-review (required for security-sensitive changes, ADR-0017)
+## Self-review (required for security-sensitive changes, ADR-0017, ADR-0021)
 
-- [ ] I re-read the diff at least 24 hours after the last commit
+- [ ] I re-read the whole diff before merging
 - [ ] Errors, timeouts and nulls in auth, authorisation and policy paths deny
 - [ ] No personal data, secrets, tokens or amounts in logs or error responses
 - [ ] Roles, user ids and owner ids come from the database, never from the request
