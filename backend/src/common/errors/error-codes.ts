@@ -7,6 +7,10 @@ export const ERROR_CATALOGUE = {
   forbidden: { status: 403, message: "You can't do that." },
   step_up_required: { status: 403, message: "Confirm it's you to continue." },
   cooling_off: { status: 403, message: 'This device is new. You can do this 24 hours after it was added.' },
+  password_not_allowed: {
+    status: 400,
+    message: 'Choose a different password: at least 12 characters, and not one that is common or has appeared in a data breach.',
+  },
   not_found: { status: 404, message: "We couldn't find that." },
   payload_too_large: { status: 413, message: 'That request is too large.' },
   rate_limited: { status: 429, message: 'Too many attempts. Wait a moment and try again.' },

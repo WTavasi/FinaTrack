@@ -68,6 +68,30 @@ export class VaultKeyProvider implements KeyProvider {
     return info;
   }
 
+  async seal(keyName: string, plaintext: Buffer, aad: Buffer): Promise<string> {
+    const result = await this.vault.request('POST', `transit/encrypt/${keyName}`, {
+      plaintext: plaintext.toString('base64'),
+      associated_data: aad.toString('base64'),
+    });
+    const ciphertext = str(result?.ciphertext);
+    if (!/^vault:v\d+:[A-Za-z0-9+/=]+$/.test(ciphertext)) throw new CryptoError('key_unavailable');
+    return ciphertext;
+  }
+
+  async open(keyName: string, ciphertext: string, aad: Buffer): Promise<Buffer> {
+    let result: Record<string, unknown> | null;
+    try {
+      result = await this.vault.request('POST', `transit/decrypt/${keyName}`, {
+        ciphertext,
+        associated_data: aad.toString('base64'),
+      });
+    } catch {
+      // Vault answers 400 for tampered ciphertext or wrong associated data.
+      throw new CryptoError('decryption_failed');
+    }
+    return Buffer.from(str(result?.plaintext), 'base64');
+  }
+
   async shred(owner: Owner): Promise<void> {
     this.cache.delete(owner);
     await this.vault.request('DELETE', `kv/metadata/finatrack/deks/${owner}`);

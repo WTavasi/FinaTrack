@@ -27,11 +27,11 @@ rules:
     languages: [typescript]
     severity: ERROR
     message: Outbound HTTP only from the integrations service through SafeHttpClient (ADR-0009).
-    # The Vault client is the one other caller: Vault is internal (data network), its address
-    # is validated and redirects are refused (ADR-0024). ESLint has the same exemption.
+    # Two internal callers, as in ESLint: the Vault client (ADR-0024) and calls between
+    # services (ADR-0026). Both accept only private addresses and refuse redirects.
     paths:
       include: [/backend/src/]
-      exclude: [/backend/src/apps/integrations/, /backend/src/security/crypto/vault/]
+      exclude: [/backend/src/apps/integrations/, /backend/src/security/crypto/vault/, /backend/src/common/internal-http/]
     pattern: fetch(...)
   - id: cryptokit-outside-layer-swift
     languages: [swift]

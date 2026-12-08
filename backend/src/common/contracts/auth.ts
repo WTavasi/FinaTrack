@@ -1,0 +1,73 @@
+import { z } from 'zod';
+
+// DESIGN.md §5.1: what sign-up and sign-in accept. The gateway validates requests against
+// these before forwarding; identity validates them again (defence in depth). Unknown fields
+// are refused (strict objects).
+
+const email = z.email().max(254).transform((value) => value.trim().toLowerCase());
+// Letters, marks, spaces, apostrophes, hyphens and dots; no control or format characters.
+const preferredName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(/^[\p{L}\p{M}][\p{L}\p{M} '’.-]*$/u);
+const deviceName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(/^[\p{L}\p{M}\p{N} '’.()-]+$/u);
+/** Server-generated, 32 random bytes in base64url. */
+export const signupId = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const sixDigits = z.string().regex(/^\d{6}$/);
+// Bounded here; the full policy (12+ characters, breach list) is applied by identity.
+const password = z.string().min(1).max(512);
+
+export const signupStart = z.strictObject({
+  email,
+  preferredName,
+  country: z.string().regex(/^[A-Z]{2}$/),
+  locale: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/),
+  displayCurrency: z.string().regex(/^[A-Z]{3}$/),
+});
+export const signupVerifyEmail = z.strictObject({ signupId, code: sixDigits });
+export const signupPassword = z.strictObject({ signupId, password });
+export const signupTotp = z.strictObject({ signupId });
+export const signupComplete = z.strictObject({ signupId, totpCode: sixDigits, deviceName });
+export const signIn = z.strictObject({ email, password, totpCode: sixDigits, deviceName });
+
+export type SignupStart = z.infer<typeof signupStart>;
+export type SignIn = z.infer<typeof signIn>;
+
+export interface SignupStarted {
+  readonly signupId: string;
+}
+export interface TotpSetup {
+  readonly secret: string;
+  readonly uri: string;
+}
+export interface SignedIn {
+  readonly sessionToken: string;
+  readonly expiresAt: string;
+}
+export interface SignupCompleted extends SignedIn {
+  /** Shown once; only keyed hashes are stored. */
+  readonly recoveryCodes: readonly string[];
+}
+export interface Profile {
+  readonly preferredName: string;
+  readonly country: string;
+  readonly locale: string;
+  readonly displayCurrency: string;
+}
+
+/** Identity's answer when the gateway resolves a session token. */
+export interface ResolvedSession {
+  readonly userId: string;
+  readonly deviceId: string;
+  readonly devicePublicKey: string;
+}
+
+/** Device public key (P-256 SPKI, base64url DER), as sent by the device before sign-in. */
+export const devicePublicKey = z.string().regex(/^[A-Za-z0-9_-]{80,200}$/);

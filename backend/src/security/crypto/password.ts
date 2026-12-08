@@ -1,4 +1,6 @@
-import { argon2, randomBytes, timingSafeEqual } from 'node:crypto';
+import { argon2, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CryptoError } from './errors';
 
 // ADR-0006: Argon2id with Node's built-in implementation (no native add-on). Parameters are
@@ -127,4 +129,38 @@ export function needsRehash(encodedHash: string): boolean {
     parallelism !== CURRENT.parallelism ||
     parsed.tag.length !== TAG_BYTES
   );
+}
+
+// ADR-0006, ADR-0026: new passwords are 12–128 characters and not on the bundled list of
+// breached passwords. The list holds SHA-256 hashes (hex) of lower-cased entries of 12+
+// characters, one per line; shorter entries are refused by length anyway.
+const MIN_PASSWORD_CHARS = 12;
+let breached: ReadonlySet<string> | null = null;
+
+function breachedHashes(): ReadonlySet<string> {
+  if (breached) return breached;
+  let raw: string;
+  try {
+    raw = readFileSync(join(__dirname, '../../../config/breached-passwords.sha256'), 'utf8');
+  } catch {
+    // Fail closed: without the list, no new password can be accepted.
+    throw new CryptoError('not_configured');
+  }
+  const hashes = raw.split('\n').filter((line) => /^[0-9a-f]{64}$/.test(line));
+  if (hashes.length === 0) throw new CryptoError('not_configured');
+  breached = new Set(hashes);
+  return breached;
+}
+
+export type NewPasswordProblem = 'too_short' | 'too_long' | 'breached';
+
+/** Null when the password may be used; otherwise why not. */
+export function checkNewPassword(password: string): NewPasswordProblem | null {
+  // Characters as a person sees them (an emoji counts once).
+  const chars = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(password)).length;
+  if (chars < MIN_PASSWORD_CHARS) return 'too_short';
+  // Same bound as hashPassword() (UTF-16 length), so an accepted password can always be hashed.
+  if (password.length > MAX_PASSWORD_CHARS || Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return 'too_long';
+  const digest = createHash('sha256').update(password.normalize('NFKC').toLowerCase(), 'utf8').digest('hex');
+  return breachedHashes().has(digest) ? 'breached' : null;
 }

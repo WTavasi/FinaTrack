@@ -45,6 +45,20 @@ unusable() { openssl rand -hex 32 | tr -d '\n'; }
   echo "user healthcheck on >$(cat "$DIR/edge_redis_healthcheck_password") -@all +ping +config|get"
 } > "$DIR/edge_redis_users.acl"
 
+# ADR-0026: one Ed25519 key per service for service tokens, and the gateway's 32-byte key for
+# keyed hashes in rate-limit keys. Public keys go only to the services that accept the caller.
+for svc in gateway identity audit_sink; do
+  if [ ! -s "$DIR/svc_${svc}_key" ]; then
+    openssl genpkey -algorithm ed25519 -out "$DIR/svc_${svc}_key" 2>/dev/null
+    echo "created svc_${svc}_key"
+  fi
+  openssl pkey -in "$DIR/svc_${svc}_key" -pubout -out "$DIR/svc_${svc}_pub"
+done
+if [ ! -s "$DIR/gateway_hash_key" ]; then
+  openssl rand -base64 32 | tr -d '\n' > "$DIR/gateway_hash_key"
+  echo "created gateway_hash_key"
+fi
+
 # Files are read inside containers by non-root users through Docker secrets.
 chmod 644 "$DIR"/*
 echo "Development secrets are in infra/$DIR"

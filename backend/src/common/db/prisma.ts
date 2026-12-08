@@ -6,11 +6,12 @@ import { readSecret } from '../config/secrets';
 // ADR-0008: each service connects as its own least-privilege role, which can reach only its
 // own schema. The password comes from a Docker secret, never the environment.
 
-export type ServiceDbRole = 'identity_svc' | 'audit_svc';
+export type ServiceDbRole = 'identity_svc' | 'audit_svc' | 'integrations_svc';
 
 const SECRET_FOR: Record<ServiceDbRole, string> = {
   identity_svc: 'identity_db_password',
   audit_svc: 'audit_db_password',
+  integrations_svc: 'integrations_db_password',
 };
 
 export function createPrisma(role: ServiceDbRole, env: NodeJS.ProcessEnv = process.env): PrismaClient {

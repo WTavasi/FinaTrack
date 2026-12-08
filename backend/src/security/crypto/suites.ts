@@ -16,6 +16,7 @@ export const SUITE_IDS = [
   'kem-x25519-mlkem768-v1',
   'kh-hmacsha256-v1',
   'pw-argon2id-v1',
+  'otp-totp-sha1-v1',
 ] as const;
 
 export type SuiteId = (typeof SUITE_IDS)[number];
@@ -28,6 +29,7 @@ export const PURPOSES = [
   'key-exchange',
   'keyed-hash',
   'password',
+  'one-time-password',
 ] as const;
 
 export type Purpose = (typeof PURPOSES)[number];

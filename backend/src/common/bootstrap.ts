@@ -4,10 +4,12 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { ConfigError, loadConfig, type ServiceName } from './config/env';
-import { configureCryptoFromEnv } from './crypto-setup';
+import { configureCryptoFromEnv, configureGatewayCrypto } from './crypto-setup';
 import { SafeExceptionFilter } from './errors/safe-exception.filter';
 import { requestIdMiddleware } from './http/request-id';
+import { configureServiceIdentityFromSecrets } from './service-identity';
 import { JsonLogger } from './logging/json-logger';
+import type { Service } from '../security/crypto';
 import { DefaultDenyGuard } from '../security/policy/default-deny.guard';
 
 const MAX_JSON_BODY = '64kb';
@@ -38,6 +40,8 @@ export async function createServiceApp(name: ServiceName, rootModule: Type<unkno
   const app = await NestFactory.create<NestExpressApplication>(rootModule, {
     logger,
     bodyParser: false,
+    // The gateway hashes the exact body bytes a device signed (ADR-0004).
+    rawBody: true,
     abortOnError: false,
   });
   configureApp(app, logger);
@@ -48,8 +52,16 @@ export async function createServiceApp(name: ServiceName, rootModule: Type<unkno
 
 /** Entry point for every service. Any start-up failure exits non-zero (fail closed). */
 export interface StartOptions {
-  /** Connect the crypto layer to Vault (ADR-0024). Without it, key operations fail closed. */
-  readonly crypto?: boolean;
+  /**
+   * Where keys come from: `vault` (ADR-0024), or `gateway-local` for the gateway's one local
+   * hashing key (ADR-0020). Without it, key operations fail closed.
+   */
+  readonly crypto?: 'vault' | 'gateway-local';
+  /**
+   * Load this service's signing key for service tokens, and the public keys of the services
+   * allowed to call it (ADR-0008, ADR-0026). Only for services that call or are called.
+   */
+  readonly serviceIdentity?: { readonly callers: readonly Service[] };
 }
 
 export async function startService(name: ServiceName, rootModule: Type<unknown>, options: StartOptions = {}): Promise<void> {
@@ -60,7 +72,9 @@ export async function startService(name: ServiceName, rootModule: Type<unknown>,
   });
   try {
     const config = loadConfig(process.env, name);
-    if (options.crypto) configureCryptoFromEnv();
+    if (options.crypto === 'vault') configureCryptoFromEnv();
+    if (options.crypto === 'gateway-local') configureGatewayCrypto();
+    if (options.serviceIdentity) configureServiceIdentityFromSecrets(name, options.serviceIdentity.callers);
     const app = await createServiceApp(name, rootModule, logger);
     await app.listen(config.port, config.host);
     logger.event('info', 'service_started', { status: 'listening', dataRegion: config.dataRegion });

@@ -9,6 +9,7 @@
 #   - edge:   needed to publish the gateway port; IP masquerading is off, so containers on it
 #             still cannot reach the internet.
 #   - egress: only the egress proxy is attached (ADR-0009).
+#   - devtools: development tools only (Mailpit's page), published on loopback (ADR-0026).
 # Services bind to their zone address (HOST) rather than 0.0.0.0, so being on a shared
 # network (e.g. data) does not make a service's HTTP port reachable from there.
 
@@ -45,13 +46,16 @@ services:
       SERVICE_NAME: gateway
       HOST: 172.31.1.10
       DATA_STORE_REGIONS: redis=local
+      EDGE_REDIS_HOST: 172.31.7.20
+      IDENTITY_URL: http://172.31.2.11:3000
     ports:
       - "127.0.0.1:8080:3000"
     networks:
       edge: { ipv4_address: 172.31.1.10 }
       core: { ipv4_address: 172.31.2.10 }
       edge-data: { ipv4_address: 172.31.7.10 }
-    secrets: [edge_redis_gateway_password]
+    # ADR-0026: its own service-token key and the key for keyed hashes in rate-limit keys.
+    secrets: [edge_redis_gateway_password, gateway_hash_key, svc_gateway_key]
     depends_on:
       edge-redis: { condition: service_healthy }
       identity: { condition: service_healthy }
@@ -86,12 +90,16 @@ services:
       SERVICE_NAME: identity
       HOST: 172.31.2.11
       DATA_STORE_REGIONS: postgres=local,redis=local,vault=local
+      DATABASE_HOST: 172.31.3.20
+      REDIS_HOST: 172.31.3.21
       VAULT_ADDR: http://172.31.3.22:8200
+      AUDIT_SINK_URL: http://172.31.6.14:3000
     networks:
       core: { ipv4_address: 172.31.2.11 }
       data: { ipv4_address: 172.31.3.11 }
       audit: { ipv4_address: 172.31.6.11 }
-    secrets: [identity_db_password, redis_identity_password]
+    # ADR-0026: its own service-token key, and the public key of its only caller (gateway).
+    secrets: [identity_db_password, redis_identity_password, svc_identity_key, svc_gateway_pub]
     volumes:
       # ADR-0024: this service's own Vault AppRole credentials, nobody else's.
       - { type: volume, source: vault-creds, target: /run/vault, read_only: true, volume: { subpath: identity } }
@@ -100,6 +108,7 @@ services:
       redis: { condition: service_healthy }
       vault-init: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
+      audit-sink: { condition: service_healthy }
 
   portfolio:
     <<: *service
@@ -128,19 +137,52 @@ services:
       SERVICE_NAME: integrations
       # No inbound traffic except its queue (ADR-0008): the health endpoint is loopback only.
       HOST: 127.0.0.1
-      DATA_STORE_REGIONS: postgres=local,redis=local
+      DATA_STORE_REGIONS: postgres=local,redis=local,vault=local
+      DATABASE_HOST: 172.31.3.20
+      VAULT_ADDR: http://172.31.3.22:8200
+      # ADR-0026: development email goes to Mailpit on the integration network, nowhere else.
+      MAILPIT_URL: http://172.31.4.40:8025
       HTTPS_PROXY: http://172.31.4.30:4750
       HTTP_PROXY: http://172.31.4.30:4750
-      NO_PROXY: ""
+      NO_PROXY: "172.31.4.40"
     networks:
       data: { ipv4_address: 172.31.3.13 }
       integration: { ipv4_address: 172.31.4.13 }
       audit: { ipv4_address: 172.31.6.13 }
     secrets: [integrations_db_password, redis_integrations_password]
+    volumes:
+      # ADR-0026: may only decrypt queued emails (Vault key queue-mail).
+      - { type: volume, source: vault-creds, target: /run/vault, read_only: true, volume: { subpath: integrations } }
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       egress-proxy: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+      vault-init: { condition: service_completed_successfully }
+      migrate: { condition: service_completed_successfully }
+
+  # ADR-0026: development only. Catches every email; read them at http://127.0.0.1:8025.
+  # Integrations reaches its API on the integration network; the page is published on the
+  # host's loopback through `devtools`. Nothing is relayed onwards.
+  mailpit:
+    <<: *hardened
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      MP_MAX_MESSAGES: "200"
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      integration: { ipv4_address: 172.31.4.40 }
+      devtools: { ipv4_address: 172.31.8.40 }
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # ---------------------------------------------------------------- Z4 Egress
   egress-proxy:
@@ -190,7 +232,8 @@ services:
     networks:
       audit: { ipv4_address: 172.31.6.14 }
       data: { ipv4_address: 172.31.3.14 }
-    secrets: [audit_db_password]
+    # ADR-0026: its own service-token key, and the public key of its only caller (identity).
+    secrets: [audit_db_password, svc_audit_sink_key, svc_identity_pub]
     volumes:
       - { type: volume, source: vault-creds, target: /run/vault, read_only: true, volume: { subpath: audit-sink } }
     depends_on:
@@ -319,6 +362,12 @@ networks:
   audit:
     internal: true
     ipam: { config: [{ subnet: 172.31.6.0/24 }] }
+  # Development tools only (Mailpit's page). Not internal, so the port can be published on
+  # the host's loopback; IP masquerading is off, as on edge.
+  devtools:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam: { config: [{ subnet: 172.31.8.0/24 }] }
 
 volumes:
   postgres-data:
@@ -342,3 +391,10 @@ secrets:
   edge_redis_users_acl: { file: ./.secrets/edge_redis_users.acl }
   edge_redis_gateway_password: { file: ./.secrets/edge_redis_gateway_password }
   edge_redis_healthcheck_password: { file: ./.secrets/edge_redis_healthcheck_password }
+  # ADR-0026: service-token keys (private: _key, public: _pub) and the gateway's hashing key.
+  gateway_hash_key: { file: ./.secrets/gateway_hash_key }
+  svc_gateway_key: { file: ./.secrets/svc_gateway_key }
+  svc_gateway_pub: { file: ./.secrets/svc_gateway_pub }
+  svc_identity_key: { file: ./.secrets/svc_identity_key }
+  svc_identity_pub: { file: ./.secrets/svc_identity_pub }
+  svc_audit_sink_key: { file: ./.secrets/svc_audit_sink_key }

@@ -5,3 +5,4 @@ path "transit/datakey/wrapped/owner-*" { capabilities = ["update"] }
 path "transit/decrypt/owner-*"         { capabilities = ["update"] }
 path "kv/data/finatrack/deks/*"        { capabilities = ["create", "read"] }
 path "kv/metadata/finatrack/deks/*"    { capabilities = ["delete"] }
+path "transit/encrypt/queue-mail"       { capabilities = ["update"] } # ADR-0026: queue emails, never read them

@@ -29,6 +29,8 @@ GRANT CONNECT ON DATABASE finatrack TO identity_svc, portfolio_svc, integrations
 CREATE ROLE migrator LOGIN PASSWORD :'migrator_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT finatrack_owner TO migrator;
 ALTER ROLE migrator SET role = 'finatrack_owner';
+-- Migrations may add schemas (ADR-0026: queue). Only migrator can act as finatrack_owner.
+GRANT CREATE ON DATABASE finatrack TO finatrack_owner;
 GRANT CONNECT ON DATABASE finatrack TO migrator;
 
 CREATE SCHEMA identity     AUTHORIZATION finatrack_owner;
