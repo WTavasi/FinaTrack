@@ -26,14 +26,41 @@ enum AppTab: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// Chooses the screen from the session (DESIGN.md §5): welcome and sign-in, PIN setup, the
+/// lock, or the app. The privacy cover sits over all of them.
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
+    let session: AppSession
+
+    var body: some View {
+        Group {
+            switch session.phase {
+            case .signedOut: WelcomeView(session: session)
+            case .needsPin: PinSetupView(session: session)
+            case .locked: LockView(session: session)
+            case .unlocked: MainTabsView(session: session)
+            }
+        }
+        // DESIGN.md §5.3, §9.6: nothing readable in the app switcher.
+        .privacyShield(isActive: scenePhase != .active)
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: session.didEnterBackground()
+            case .active: session.didBecomeActive()
+            default: break
+            }
+        }
+    }
+}
+
+struct MainTabsView: View {
+    let session: AppSession
     @State private var selection: AppTab = .home
 
     var body: some View {
         TabView(selection: $selection) {
             Tab(value: AppTab.home) {
-                HomeView()
+                HomeView(session: session)
             } label: {
                 Label(AppTab.home.title, systemImage: AppTab.home.systemImage)
             }
@@ -56,11 +83,9 @@ struct RootView: View {
                 SearchView()
             }
         }
-        // DESIGN.md §5.3, §9.6: nothing readable in the app switcher.
-        .privacyShield(isActive: scenePhase != .active)
     }
 }
 
 #Preview {
-    RootView()
+    RootView(session: AppSession(api: nil))
 }

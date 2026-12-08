@@ -350,6 +350,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				GATEWAY_URL = "http://127.0.0.1:8080";
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock FinaTrack with Face ID instead of your PIN.";
 				INFOPLIST_KEY_CFBundleDisplayName = FinaTrack;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -375,6 +378,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				GATEWAY_URL = "";
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock FinaTrack with Face ID instead of your PIN.";
 				INFOPLIST_KEY_CFBundleDisplayName = FinaTrack;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
