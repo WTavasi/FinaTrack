@@ -7,4 +7,6 @@ FROM alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5
 RUN addgroup -S smokescreen && adduser -S -G smokescreen smokescreen
 COPY --from=build /go/bin/smokescreen /usr/local/bin/smokescreen
 USER smokescreen
+# Image-level liveness only; docker-compose.yml overrides it with a port check on the zone address.
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD ["pidof", "smokescreen"]
 ENTRYPOINT ["/usr/local/bin/smokescreen"]

@@ -11,7 +11,14 @@ export function readRepoFile(path: string): string {
 
 /** Runs git with arguments as an array (never a shell string). */
 export function git(args: readonly string[]): string {
-  return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  // stderr is captured, not printed: callers that expect a failure (a file new in this
+  // pull request has no base version) catch the error themselves.
+  return execFileSync('git', args, {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 }
 
 export function fail(problems: readonly string[], heading: string): never {
