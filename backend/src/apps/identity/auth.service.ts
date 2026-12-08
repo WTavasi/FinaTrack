@@ -70,6 +70,47 @@ export class AuthService {
 
   // ------------------------------------------------------------------ sign-up
 
+  private async pendingUserData(userId: string, input: SignupStart) {
+    return {
+      email: JSON.stringify(await encryptField(input.email, field('users', 'email', userId))),
+      preferredName: JSON.stringify(await encryptField(input.preferredName, field('users', 'preferred_name', userId))),
+      country: input.country,
+      locale: input.locale,
+      displayCurrency: input.displayCurrency,
+    };
+  }
+
+  private async createPendingUser(emailLookup: string, input: SignupStart): Promise<string> {
+    const userId = randomId();
+    await this.db.user.create({
+      data: { id: userId, emailLookup, status: 'pending_verification', ...(await this.pendingUserData(userId, input)) },
+    });
+    return userId;
+  }
+
+  /**
+   * A restarted sign-up starts from nothing, on the same pending account. For a pending account
+   * `created_at` is when its latest sign-up started, which is what the purge goes by. The update
+   * matches only a row that is still pending: if the purge removed it (and shredded its key)
+   * first, this returns null and a new account with a new key is created instead, so nothing
+   * is ever left encrypted under a shredded key.
+   */
+  private async restartPendingSignup(userId: string, input: SignupStart): Promise<string | null> {
+    const data = await this.pendingUserData(userId, input);
+    return this.db.$transaction(async (tx) => {
+      // Update (and so lock) the row first: credentials are cleared only while it is pending,
+      // never for an account whose sign-up completed in the meantime.
+      const updated = await tx.user.updateMany({
+        where: { id: userId, status: 'pending_verification' },
+        data: { ...data, createdAt: new Date() },
+      });
+      if (updated.count !== 1) return null;
+      await tx.passwordCredential.deleteMany({ where: { userId } });
+      await tx.totpFactor.deleteMany({ where: { userId } });
+      return userId;
+    });
+  }
+
   async startSignup(input: SignupStart, deviceKey: string): Promise<SignupStarted> {
     if (!isDevicePublicKey(deviceKey)) throw new AppError('unauthenticated', 'device_key_invalid');
     const signupId = randomToken(32);
@@ -82,24 +123,7 @@ export class AuthService {
       userId = null;
       await this.mail.send({ template: 'account-exists', to: input.email });
     } else {
-      userId = existing?.id ?? randomId();
-      const data = {
-        email: JSON.stringify(await encryptField(input.email, field('users', 'email', userId))),
-        preferredName: JSON.stringify(await encryptField(input.preferredName, field('users', 'preferred_name', userId))),
-        country: input.country,
-        locale: input.locale,
-        displayCurrency: input.displayCurrency,
-      };
-      await this.db.$transaction([
-        // A restarted sign-up starts from nothing.
-        this.db.passwordCredential.deleteMany({ where: { userId } }),
-        this.db.totpFactor.deleteMany({ where: { userId } }),
-        this.db.user.upsert({
-          where: { id: userId },
-          create: { id: userId, emailLookup, status: 'pending_verification', ...data },
-          update: data,
-        }),
-      ]);
+      userId = (existing && (await this.restartPendingSignup(existing.id, input))) ?? (await this.createPendingUser(emailLookup, input));
       await this.mail.send({ template: 'signup-code', to: input.email, name: input.preferredName, code });
     }
 

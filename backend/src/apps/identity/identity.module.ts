@@ -7,9 +7,11 @@ import { AuditClient } from './audit-client';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { MailOutbox } from './mail-outbox';
+import { PendingPurge } from './pending-purge';
 
 const PRISMA = Symbol('PRISMA');
 const REDIS = Symbol('REDIS');
+const AUDIT = Symbol('AUDIT');
 
 function required(name: string): string {
   const value = process.env[name];
@@ -46,16 +48,16 @@ class Connections implements OnModuleInit, OnApplicationShutdown {
       useFactory: () =>
         createRedis({ host: required('REDIS_HOST'), username: 'identity', passwordSecret: 'redis_identity_password' }),
     },
+    { provide: AUDIT, useFactory: () => new AuditClient(new InternalClient(required('AUDIT_SINK_URL'), 'audit-sink')) },
     {
       provide: AuthService,
-      inject: [PRISMA, REDIS],
-      useFactory: (db: PrismaClient, redis: Redis) =>
-        new AuthService(
-          db,
-          redis,
-          new MailOutbox(db),
-          new AuditClient(new InternalClient(required('AUDIT_SINK_URL'), 'audit-sink')),
-        ),
+      inject: [PRISMA, REDIS, AUDIT],
+      useFactory: (db: PrismaClient, redis: Redis, audit: AuditClient) => new AuthService(db, redis, new MailOutbox(db), audit),
+    },
+    {
+      provide: PendingPurge,
+      inject: [PRISMA, AUDIT],
+      useFactory: (db: PrismaClient, audit: AuditClient) => new PendingPurge(db, audit),
     },
     Connections,
   ],

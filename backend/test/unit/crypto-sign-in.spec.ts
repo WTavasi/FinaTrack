@@ -77,6 +77,7 @@ describe('new-password policy (ADR-0006, ADR-0026)', () => {
     expect(checkNewPassword('x'.repeat(129))).toBe('too_long');
     expect(checkNewPassword('password1234')).toBe('breached');
     expect(checkNewPassword('PassWord1234')).toBe('breached');
+    for (const common of ['qwertyuiop123', '1q2w3e4r5t6y', 'iloveyou1234']) expect(checkNewPassword(common)).toBe('breached');
     expect(checkNewPassword('orange tractor wobbles quietly')).toBeNull();
   });
 });
