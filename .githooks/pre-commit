@@ -16,9 +16,10 @@ if echo "$staged" | grep -q '^backend/'; then
 fi
 
 if echo "$staged" | grep -q '^ios/.*\.swift$'; then
-  if command -v swiftlint >/dev/null 2>&1; then
-    (cd ios && swiftlint lint --strict --quiet)
-  else
-    echo "pre-commit: swiftlint not installed (brew install swiftlint); CI will still run it." >&2
+  # Catch SwiftLint errors before CI does (ADR-0022).
+  if ! command -v swiftlint >/dev/null 2>&1; then
+    echo "pre-commit: swiftlint is not installed (brew install swiftlint). Refusing to commit unlinted Swift." >&2
+    exit 1
   fi
+  (cd ios && swiftlint lint --strict --quiet)
 fi

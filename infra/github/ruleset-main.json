@@ -35,8 +35,7 @@
           { "context": "Containers and SBOM" },
           { "context": "Zones (docker compose)" },
           { "context": "Analyze (javascript-typescript)" },
-          { "context": "Analyze (actions)" },
-          { "context": "Analyze (swift)" }
+          { "context": "Analyze (actions)" }
         ]
       }
     }
