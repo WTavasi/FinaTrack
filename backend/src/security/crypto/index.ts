@@ -105,7 +105,9 @@ export async function encryptField(plaintext: string, context: FieldContext): Pr
 
   const dataKey = await provider.dataKey(context.ownerId, { create: true });
   const nonce = randomBytes(GCM_NONCE_BYTES);
-  const cipher = createCipheriv('aes-256-gcm', subkey(dataKey.key, 'field-encryption'), nonce);
+  const cipher = createCipheriv('aes-256-gcm', subkey(dataKey.key, 'field-encryption'), nonce, {
+    authTagLength: GCM_TAG_BYTES,
+  });
   cipher.setAAD(aad);
   const ct = Buffer.concat([cipher.update(data), cipher.final(), cipher.getAuthTag()]);
   return { v: 1, suite: FIELD_SUITE, kid: dataKey.kid, nonce: nonce.toString('base64url'), ct: ct.toString('base64url') };
@@ -126,7 +128,9 @@ export async function decryptField(envelope: Envelope, context: FieldContext): P
   const dataKey = await provider.dataKey(context.ownerId, { create: false });
   if (dataKey.kid !== envelope.kid) throw new CryptoError('decryption_failed');
   try {
-    const decipher = createDecipheriv('aes-256-gcm', subkey(dataKey.key, 'field-encryption'), nonce);
+    const decipher = createDecipheriv('aes-256-gcm', subkey(dataKey.key, 'field-encryption'), nonce, {
+      authTagLength: GCM_TAG_BYTES,
+    });
     decipher.setAAD(aad);
     decipher.setAuthTag(sealed.subarray(sealed.length - GCM_TAG_BYTES));
     const plain = Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - GCM_TAG_BYTES)), decipher.final()]);

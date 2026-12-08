@@ -21,7 +21,7 @@ A trailing `*` in a name matches the per-platform builds of the same package.
 | `@prisma/client`, `@prisma/adapter-pg` | Runtime (identity, audit-sink) | None | Typed, parameterised database access (AGENTS.md: parameterised queries only) | Connects only to Postgres on the `data` network, as a per-service database role |
 | `pg` | Runtime (through `@prisma/adapter-pg`) | None (pure JavaScript; `pg-native` is not installed) | PostgreSQL wire protocol | Network access to Postgres only; 5-second statement timeout, 5 connections per service |
 
-Runtime image contents are checked by the SBOM attached to every CI build (DESIGN.md §11.2).
+Runtime images are scanned by Trivy in the `System` check; an SBOM is attached to release builds once a release pipeline exists.
 
 ## iOS
 
