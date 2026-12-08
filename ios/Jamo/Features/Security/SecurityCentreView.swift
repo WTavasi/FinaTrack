@@ -201,6 +201,9 @@ private struct DeviceDetailView: View {
                     Text("This device was added less than 24 hours ago, so it can only remove itself.")
                 } else if let message = model.message {
                     Text(message).foregroundStyle(.red)
+                } else if !device.current && model.isCoolingOff(device) {
+                    // ADR-0027: cancelling a new device needs no authenticator code.
+                    Text("It was added less than 24 hours ago, so you can remove it without your authenticator code.")
                 } else {
                     Text("It will need a password and authenticator code to sign in again.")
                 }

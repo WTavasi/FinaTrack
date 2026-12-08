@@ -41,7 +41,18 @@ export const signIn = z.strictObject({ email, password, totpCode: sixDigits, dev
 export const stepUp = z.strictObject({ totpCode: sixDigits });
 export const removeDevice = z.strictObject({ deviceId: z.uuid() });
 
+// DESIGN.md §5.5 and ADR-0027: account recovery. A recovery code is 10 characters from the
+// crypto layer's alphabet, in two groups of five; the app sends it lowercase.
+export const recoveryId = signupId;
+const recoveryCode = z.string().regex(/^[0-9a-hjkmnp-tv-z]{5}-[0-9a-hjkmnp-tv-z]{5}$/);
+export const recoverCodeStart = z.strictObject({ email, password, recoveryCode });
+export const recoverCodeComplete = z.strictObject({ recoveryId, totpCode: sixDigits, deviceName });
+export const recoverEmailStart = z.strictObject({ email });
+export const recoverEmailVerify = z.strictObject({ recoveryId, code: sixDigits, totpCode: sixDigits });
+export const recoverEmailComplete = z.strictObject({ recoveryId, password, deviceName });
+
 export type SignupStart = z.infer<typeof signupStart>;
+export type RecoverCodeStart = z.infer<typeof recoverCodeStart>;
 export type SignIn = z.infer<typeof signIn>;
 
 export interface SignupStarted {
@@ -85,6 +96,12 @@ export interface RecoveryCodes {
   /** Shown once; only keyed hashes are stored. The previous codes stop working. */
   readonly recoveryCodes: readonly string[];
 }
+
+export interface RecoveryStarted {
+  readonly recoveryId: string;
+}
+/** The code path: the new authenticator to set up (§5.5). */
+export interface CodeRecoveryStarted extends RecoveryStarted, TotpSetup {}
 
 /** Identity's answer when the gateway resolves a session token. */
 export interface ResolvedSession {

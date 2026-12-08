@@ -110,33 +110,17 @@ private struct PasswordStep: View {
     @State private var password = ""
     @State private var confirmation = ""
 
-    private var problem: LocalizedStringKey? {
-        if password.count < 12 { return "Use 12 or more characters." }
-        if password.count > 128 { return "Use 128 characters or fewer." }
-        if password != confirmation { return "The passwords don't match." }
-        return nil
-    }
-
     var body: some View {
         StepHeader(
             title: "Create a password",
             detail: "Used with your authenticator code to sign in. A long phrase is easier to remember and harder to guess."
         )
-        VStack(spacing: Spacing.m) {
-            SecureField("Password", text: $password)
-                .textContentType(.newPassword)
-                .accessibilityIdentifier("signup-password")
-            SecureField("Confirm password", text: $confirmation)
-                .textContentType(.newPassword)
-                .accessibilityIdentifier("signup-password-confirm")
-        }
-        .textFieldStyle(.roundedBorder)
-        .autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
-        if let problem, !password.isEmpty {
-            Text(problem).font(.footnote).foregroundStyle(.secondary)
-        }
-        PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: problem == nil) {
+        NewPasswordFields(password: $password, confirmation: $confirmation, identifierPrefix: "signup")
+        PrimaryButton(
+            title: "Continue",
+            isBusy: flow.isBusy,
+            isEnabled: NewPasswordFields.problem(password, confirmation: confirmation) == nil
+        ) {
             Task { await flow.submitPassword(password) }
         }
     }
@@ -160,30 +144,7 @@ private struct AuthenticatorStep: View {
             """
         )
         if let totp = flow.totp {
-            VStack(spacing: Spacing.m) {
-                if let image = QRCode.image(for: totp.uri) {
-                    Image(uiImage: image)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 200, height: 200)
-                        .accessibilityLabel("Authenticator QR code")
-                }
-                Text(Self.grouped(totp.secret))
-                    .font(.body.monospaced())
-                    .textSelection(.disabled)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("totp-secret")
-                HStack {
-                    Button("Copy key", systemImage: "doc.on.doc") { SensitiveClipboard.copy(totp.secret) }
-                    if let url = URL(string: totp.uri) {
-                        Link(destination: url) { Label("Open app", systemImage: "arrow.up.forward.app") }
-                    }
-                }
-                .buttonStyle(.bordered)
-            }
-            .frame(maxWidth: .infinity)
-            .privacySensitive()
+            AuthenticatorSetupCard(totp: totp)
 
             Text("Then enter the 6-digit code it shows.")
                 .font(.callout)
@@ -203,14 +164,6 @@ private struct AuthenticatorStep: View {
             await flow.submitAuthenticatorCode(code)
             if flow.message != nil { code = "" }
         }
-    }
-
-    static func grouped(_ secret: String) -> String {
-        stride(from: 0, to: secret.count, by: 4).map { start in
-            let begin = secret.index(secret.startIndex, offsetBy: start)
-            let end = secret.index(begin, offsetBy: 4, limitedBy: secret.endIndex) ?? secret.endIndex
-            return String(secret[begin..<end])
-        }.joined(separator: " ")
     }
 }
 

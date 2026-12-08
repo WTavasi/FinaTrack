@@ -13,129 +13,27 @@ import {
   resetCryptoForTests,
 } from '../../src/security/crypto';
 import { codeAt } from '../../src/security/crypto/totp';
+import { fakeDb, fakeRedis } from '../support/fake-identity';
 import { MemoryKeyProvider } from '../support/memory-key-provider';
 
 // DESIGN.md §5.4 and §6.2: step-up, cooling-off, device removal and new recovery codes, against
 // an in-memory database. The end-to-end flow (infra/scripts/auth-flow.mjs) covers the real one.
-
-type Row = Record<string, unknown>;
-type Where = Record<string, unknown>;
-
-function matches(row: Row, where: Where): boolean {
-  return Object.entries(where).every(([key, want]) => {
-    if (key === 'OR') return (want as Where[]).some((w) => matches(row, w));
-    const have = row[key];
-    if (want !== null && typeof want === 'object' && !(want instanceof Date)) {
-      const op = want as { gt?: Date | bigint; lt?: Date | bigint };
-      if (op.gt !== undefined) return have !== null && (have as Date | bigint) > op.gt;
-      if (op.lt !== undefined) return have !== null && (have as Date | bigint) < op.lt;
-    }
-    if (want instanceof Date) return have instanceof Date && have.getTime() === want.getTime();
-    return have === want;
-  });
-}
-
-/** Runs the fake operation now (as Prisma queues it) and reports a throw as a rejection. */
-function settle<T>(work: () => T): Promise<T> {
-  try {
-    return Promise.resolve(work());
-  } catch (error) {
-    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-  }
-}
-
-function table(rows: Row[]) {
-  const find = (where: Where) => rows.find((r) => matches(r, where)) ?? null;
-  return {
-    rows,
-    findFirst: ({ where }: { where: Where }) => settle(() => find(where)),
-    findUnique: ({ where }: { where: Where }) => settle(() => find(where)),
-    findUniqueOrThrow: ({ where }: { where: Where }) =>
-      settle(() => {
-        const row = find(where);
-        if (!row) throw new Error('not found');
-        return row;
-      }),
-    findMany: ({ where }: { where: Where }) =>
-      settle(() =>
-        rows.filter((r) => matches(r, where)).sort((a, b) => (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime()),
-      ),
-    count: ({ where }: { where: Where }) => settle(() => rows.filter((r) => matches(r, where)).length),
-    create: ({ data }: { data: Row }) =>
-      settle(() => {
-        rows.push({ revokedAt: null, ...data });
-        return data;
-      }),
-    createMany: ({ data }: { data: Row[] }) =>
-      settle(() => {
-        data.forEach((d) => rows.push({ usedAt: null, ...d }));
-        return { count: data.length };
-      }),
-    deleteMany: ({ where }: { where: Where }) =>
-      settle(() => {
-        const keep = rows.filter((r) => !matches(r, where));
-        const count = rows.length - keep.length;
-        rows.splice(0, rows.length, ...keep);
-        return { count };
-      }),
-    update: ({ where, data }: { where: Where; data: Row }) =>
-      settle(() => {
-        const row = find(where);
-        if (!row) throw new Error('not found');
-        return Object.assign(row, data);
-      }),
-    updateMany: ({ where, data }: { where: Where; data: Row }) =>
-      settle(() => {
-        const hit = rows.filter((r) => matches(r, where));
-        hit.forEach((r) => Object.assign(r, data));
-        return { count: hit.length };
-      }),
-  };
-}
 
 const ALICE = '0b9e1c2a-4f5d-4e6a-8b7c-1d2e3f4a5b6c';
 const BOB = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
 const OLD_PHONE = '11111111-1111-4111-8111-111111111111';
 const NEW_PHONE = '22222222-2222-4222-8222-222222222222';
 const BOBS_PHONE = '33333333-3333-4333-8333-333333333333';
+const SPARE_PHONE = '44444444-4444-4444-8444-444444444444';
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 let db: ReturnType<typeof fakeDb>;
-let redis: Map<string, number>;
+let redis: Map<string, string>;
 let mail: { send: jest.Mock };
 let audit: { record: jest.Mock };
 let service: AuthService;
 let totpSecret: string;
-
-function fakeDb() {
-  const tables = {
-    user: table([]),
-    session: table([]),
-    device: table([]),
-    recoveryCode: table([]),
-    totpFactor: table([]),
-    passwordCredential: table([]),
-  };
-  return {
-    ...tables,
-    $transaction: (work: unknown) =>
-      typeof work === 'function' ? (work as (tx: unknown) => Promise<unknown>)(tables) : Promise.all(work as Promise<unknown>[]),
-  };
-}
-
-function fakeRedis(store: Map<string, number>) {
-  return {
-    get: (key: string) => settle(() => (store.has(key) ? String(store.get(key)) : null)),
-    incr: (key: string) =>
-      settle(() => {
-        store.set(key, (store.get(key) ?? 0) + 1);
-        return store.get(key);
-      }),
-    expire: () => settle(() => 1),
-    del: (key: string) => settle(() => (store.delete(key) ? 1 : 0)),
-  };
-}
 
 const enc = async (value: string, tableName: string, column: string, ownerId: string) =>
   JSON.stringify(await encryptField(value, { table: tableName, column, ownerId }));
@@ -277,8 +175,22 @@ describe('Security Centre overview (§14.8)', () => {
 });
 
 describe('removing a device (§6.2)', () => {
-  it('needs a fresh session', async () => {
+  it('needs a fresh session to remove a settled device', async () => {
+    await addDevice(SPARE_PHONE, ALICE, 'Spare phone', null, new Date(Date.now() - 5 * DAY));
     const token = await addSession(ALICE, OLD_PHONE, 6 * MINUTE);
+    await expect(service.removeDevice(ALICE, token, SPARE_PHONE)).rejects.toMatchObject({ code: 'step_up_required' });
+    expect(isRevoked(SPARE_PHONE)).toBe(false);
+  });
+
+  it('lets a settled device cancel a device in cooling-off without step-up (ADR-0027)', async () => {
+    const token = await addSession(ALICE, OLD_PHONE, 6 * MINUTE);
+    await service.removeDevice(ALICE, token, NEW_PHONE);
+    expect(isRevoked(NEW_PHONE)).toBe(true);
+    expect(audit.record).toHaveBeenCalledWith('device.removed', 'success', ALICE);
+  });
+
+  it('still needs a fresh session for a device to remove itself', async () => {
+    const token = await addSession(ALICE, NEW_PHONE, 6 * MINUTE);
     await expect(service.removeDevice(ALICE, token, NEW_PHONE)).rejects.toMatchObject({ code: 'step_up_required' });
     expect(isRevoked(NEW_PHONE)).toBe(false);
   });

@@ -14,7 +14,7 @@ function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
 }
 
 /**
- * The app's sign-up and sign-in API (DESIGN.md §5). Every route is signed by the device key
+ * The app's sign-up, sign-in and recovery API (DESIGN.md §5). Every route is signed by the device key
  * (ADR-0004); bodies are validated here and again by identity. Responses carry no-store.
  */
 @Controller('v1')
@@ -72,6 +72,39 @@ export class AuthController {
   @DeviceSigned('device-key', DeviceSignatureGuard)
   signIn(@Req() req: Request, @Body() body: unknown): Promise<contract.SignedIn> {
     return this.forDevice(req, '/internal/sign-in', 'auth.sign-in', parse(contract.signIn, body));
+  }
+
+  // DESIGN.md §5.5 and ADR-0027: recovery, signed with the new device's key.
+
+  @Post('recover/code/start')
+  @DeviceSigned('device-key', DeviceSignatureGuard)
+  recoverCodeStart(@Req() req: Request, @Body() body: unknown): Promise<contract.CodeRecoveryStarted> {
+    return this.forDevice(req, '/internal/recover/code/start', 'recover.code-start', parse(contract.recoverCodeStart, body));
+  }
+
+  @Post('recover/code/complete')
+  @DeviceSigned('device-key', DeviceSignatureGuard)
+  recoverCodeComplete(@Req() req: Request, @Body() body: unknown): Promise<contract.SignedIn> {
+    return this.forDevice(req, '/internal/recover/code/complete', 'recover.code-complete', parse(contract.recoverCodeComplete, body));
+  }
+
+  @Post('recover/email/start')
+  @DeviceSigned('device-key', DeviceSignatureGuard)
+  recoverEmailStart(@Req() req: Request, @Body() body: unknown): Promise<contract.RecoveryStarted> {
+    return this.forDevice(req, '/internal/recover/email/start', 'recover.email-start', parse(contract.recoverEmailStart, body));
+  }
+
+  @Post('recover/email/verify')
+  @HttpCode(204)
+  @DeviceSigned('device-key', DeviceSignatureGuard)
+  async recoverEmailVerify(@Req() req: Request, @Body() body: unknown): Promise<void> {
+    await this.forDevice(req, '/internal/recover/email/verify', 'recover.email-verify', parse(contract.recoverEmailVerify, body));
+  }
+
+  @Post('recover/email/complete')
+  @DeviceSigned('device-key', DeviceSignatureGuard)
+  recoverEmailComplete(@Req() req: Request, @Body() body: unknown): Promise<contract.SignedIn> {
+    return this.forDevice(req, '/internal/recover/email/complete', 'recover.email-complete', parse(contract.recoverEmailComplete, body));
   }
 
   @Post('sign-out')
