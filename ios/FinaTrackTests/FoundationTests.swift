@@ -25,10 +25,14 @@ struct CryptoLayerTests {
         }
     }
 
-    @Test("Key operations fail closed until configured (ADR-0010)")
+    @Test("Key operations fail closed without a key (ADR-0010)")
     func failsClosed() {
-        #expect(throws: CryptoLayerError.notConfigured) {
-            try CryptoLayer.signPayload(Data([1]), purpose: .request)
+        let empty = Keychain.scratch()
+        #expect(throws: CryptoLayerError.noDeviceKey) {
+            try CryptoLayer.signPayload(Data([1]), purpose: .request, keychain: empty)
+        }
+        #expect(throws: CryptoLayerError.noDeviceKey) {
+            try CryptoLayer.devicePublicKey(keychain: empty)
         }
         #expect(throws: CryptoLayerError.notConfigured) {
             try CryptoLayer.encryptField(Data([1]), context: "cache")

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged into the generated Info.plist. GATEWAY_URL is set per build configuration:
+	     Debug points at the local stack on the loopback address; Release is empty until hosting
+	     exists, so a Release build cannot sign in (GatewayConfig fails closed). -->
+	<key>FTGatewayURL</key>
+	<string>$(GATEWAY_URL)</string>
+</dict>
+</plist>
