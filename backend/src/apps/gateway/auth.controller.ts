@@ -21,6 +21,17 @@ function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
 export class AuthController {
   constructor(@Inject(IDENTITY_CLIENT) private readonly identity: InternalClient) {}
 
+  /** For session routes: identity re-reads the session from the token (ADR-0004). */
+  private forSession<T>(req: Request, method: 'GET' | 'POST', path: string, op: string, body?: unknown): Promise<T> {
+    const session = verified(req).session;
+    if (!session) throw new AppError('unauthenticated', 'no_session');
+    return this.identity.call<T>(method, path, op, {
+      ...(body === undefined ? {} : { body }),
+      userId: session.userId,
+      headers: { 'x-session-token': session.token },
+    });
+  }
+
   private forDevice<T>(req: Request, path: string, op: string, body: unknown): Promise<T> {
     return this.identity.call<T>('POST', path, op, { body, headers: { 'x-device-key': verified(req).deviceKey } });
   }
@@ -73,6 +84,31 @@ export class AuthController {
       userId: session.userId,
       headers: { 'x-session-token': session.token },
     });
+  }
+
+  @Post('step-up')
+  @DeviceSigned('session', DeviceSignatureGuard)
+  stepUp(@Req() req: Request, @Body() body: unknown): Promise<contract.SignedIn> {
+    return this.forSession(req, 'POST', '/internal/step-up', 'auth.step-up', parse(contract.stepUp, body));
+  }
+
+  @Get('security')
+  @DeviceSigned('session', DeviceSignatureGuard)
+  security(@Req() req: Request): Promise<contract.SecurityOverview> {
+    return this.forSession(req, 'GET', '/internal/security', 'security.read');
+  }
+
+  @Post('devices/remove')
+  @HttpCode(204)
+  @DeviceSigned('session', DeviceSignatureGuard)
+  async removeDevice(@Req() req: Request, @Body() body: unknown): Promise<void> {
+    await this.forSession(req, 'POST', '/internal/devices/remove', 'devices.remove', parse(contract.removeDevice, body));
+  }
+
+  @Post('recovery-codes')
+  @DeviceSigned('session', DeviceSignatureGuard)
+  recoveryCodes(@Req() req: Request): Promise<contract.RecoveryCodes> {
+    return this.forSession(req, 'POST', '/internal/recovery-codes', 'recovery-codes.regenerate');
   }
 
   @Get('me')

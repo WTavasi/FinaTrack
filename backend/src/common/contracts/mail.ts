@@ -12,6 +12,9 @@ export const mailMessage = z.discriminatedUnion('template', [
   z.strictObject({ template: z.literal('account-exists'), to }),
   z.strictObject({ template: z.literal('new-device'), to, name, deviceName: name }),
   z.strictObject({ template: z.literal('sign-in-locked'), to, name }),
+  // DESIGN.md §5.4: the account email is told whenever a device or a factor changes.
+  z.strictObject({ template: z.literal('device-removed'), to, name, deviceName: name }),
+  z.strictObject({ template: z.literal('recovery-codes-changed'), to, name }),
 ]);
 
 export type MailMessage = z.infer<typeof mailMessage>;

@@ -171,6 +171,47 @@ final class AppSession {
         phase = .signedOut
     }
 
+    // MARK: Step-up and the Security Centre
+
+    /// Runs a signed-in request. If the server says the session has ended, this phone signs
+    /// out (fail closed); every other error goes back to the screen.
+    func withSession<T: Sendable>(
+        _ work: @Sendable (AuthAPI, String) async throws(GatewayError) -> T
+    ) async throws(GatewayError) -> T {
+        guard let api else { throw .notConfigured }
+        guard let token = sessionToken() else {
+            wipe(reason: .sessionEnded)
+            throw .unauthenticated
+        }
+        do {
+            return try await work(api, token)
+        } catch .unauthenticated {
+            wipe(reason: .sessionEnded)
+            throw .unauthenticated
+        }
+    }
+
+    /// §5.4: a TOTP check makes the session fresh for 5 minutes. The server rotates the
+    /// token, so the new one replaces the old one at once.
+    func stepUp(code: String) async throws(GatewayError) {
+        let signedIn = try await withSession { api, token throws(GatewayError) in
+            try await api.stepUp(token: token, totpCode: code)
+        }
+        do {
+            try keychain.write(.sessionToken, Data(signedIn.sessionToken.utf8))
+        } catch {
+            // The old token is already revoked; without the new one this phone is signed out.
+            logger.error("Could not store the session token")
+            wipe(reason: .sessionEnded)
+            throw .unauthenticated
+        }
+    }
+
+    /// After this phone removed itself from the account: the server has already signed it out.
+    func didRemoveThisDevice() {
+        wipe(reason: .user)
+    }
+
     func sessionToken() -> String? {
         guard let data = try? keychain.read(.sessionToken) else { return nil }
         return String(data: data, encoding: .utf8)

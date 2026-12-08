@@ -122,7 +122,7 @@ model Device {
   name              String
   /// @purpose Policy rules that need App Attest (ADR-0018) @retention Until removed; 90 days after last use
   attestationStatus AttestationStatus @default(unavailable) @map("attestation_status")
-  /// @purpose New-device cooling-off (§5.4) @retention Until removed; 90 days after last use
+  /// @purpose Device list: when the device was added @retention Until removed; 90 days after last use
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   /// @purpose Device list and retention of unused devices @retention Until removed; 90 days after last use
   lastSeenAt        DateTime          @default(now()) @map("last_seen_at") @db.Timestamptz(3)
@@ -130,6 +130,8 @@ model Device {
   lastCountry       String?           @map("last_country") @db.Char(2)
   /// @purpose Revoked devices can never sign in again @retention Until removed; 90 days after last use
   revokedAt         DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  /// @purpose New-device cooling-off end (§5.4); null for the sign-up device @retention Until removed; 90 days after last use
+  coolingOffUntil   DateTime?         @map("cooling_off_until") @db.Timestamptz(3)
 
   @@index([userId])
   @@map("devices")

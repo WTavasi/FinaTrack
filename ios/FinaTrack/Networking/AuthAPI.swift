@@ -48,6 +48,29 @@ nonisolated struct Profile: Decodable, Equatable, Sendable {
     let displayCurrency: String
 }
 
+// Step-up and the Security Centre (DESIGN.md §5.4, §6.2, §14.8).
+
+nonisolated struct StepUpRequest: Encodable, Sendable { let totpCode: String }
+nonisolated struct RemoveDeviceRequest: Encodable, Sendable { let deviceId: String }
+
+nonisolated struct DeviceSummary: Decodable, Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let addedAt: Date
+    let lastSeenAt: Date
+    /// The device this request came from.
+    let current: Bool
+    /// Set while the device is in its 24-hour cooling-off.
+    let coolingOffUntil: Date?
+}
+
+nonisolated struct SecurityOverview: Decodable, Equatable, Sendable {
+    let devices: [DeviceSummary]
+    let recoveryCodesRemaining: Int
+}
+
+nonisolated struct RecoveryCodes: Decodable, Sendable { let recoveryCodes: [String] }
+
 nonisolated struct AuthAPI: Sendable {
     let client: GatewayClient
 
@@ -83,5 +106,22 @@ nonisolated struct AuthAPI: Sendable {
 
     func profile(token: String) async throws(GatewayError) -> Profile {
         try await client.get("/v1/me", auth: .session(token: token))
+    }
+
+    /// Returns a new session token; the old one stops working (ADR-0004).
+    func stepUp(token: String, totpCode: String) async throws(GatewayError) -> SignedIn {
+        try await client.post("/v1/step-up", body: StepUpRequest(totpCode: totpCode), auth: .session(token: token))
+    }
+
+    func security(token: String) async throws(GatewayError) -> SecurityOverview {
+        try await client.get("/v1/security", auth: .session(token: token))
+    }
+
+    func removeDevice(token: String, deviceId: String) async throws(GatewayError) {
+        try await client.post("/v1/devices/remove", body: RemoveDeviceRequest(deviceId: deviceId), auth: .session(token: token))
+    }
+
+    func newRecoveryCodes(token: String) async throws(GatewayError) -> RecoveryCodes {
+        try await client.post("/v1/recovery-codes", auth: .session(token: token))
     }
 }

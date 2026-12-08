@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Profile and the entry to the Security Centre (DESIGN.md §14.7, §14.8).
-/// Phase 1: your name and sign-out; the Security Centre items arrive with step-up (PR 4).
+/// Phase 1: your name, the Security Centre and sign-out.
 struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     let session: AppSession
@@ -19,14 +19,19 @@ struct ProfileView: View {
                     .privacySensitive()
                 }
                 Section {
-                    row("Security Centre", systemImage: "lock.shield")
-                    row("Privacy", systemImage: "hand.raised")
-                } footer: {
-                    Text("Coming soon.")
+                    NavigationLink {
+                        SecurityCentreView(session: session)
+                    } label: {
+                        Label("Security Centre", systemImage: "lock.shield")
+                    }
+                    .accessibilityIdentifier("profile-security-centre")
                 }
                 Section {
+                    row("Privacy", systemImage: "hand.raised")
                     row("Notifications", systemImage: "bell")
                     row("Help", systemImage: "questionmark.circle")
+                } footer: {
+                    Text("Coming soon.")
                 }
                 Section {
                     Button("Sign out", role: .destructive) { confirmingSignOut = true }
