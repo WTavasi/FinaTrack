@@ -38,7 +38,7 @@ export interface VerifiedRequest {
   readonly session?: ResolvedSession & { readonly token: string };
 }
 
-const VERIFIED = Symbol('finatrack.verified');
+const VERIFIED = Symbol('jamo.verified');
 type WithVerified = Request & { [VERIFIED]?: VerifiedRequest; rawBody?: Buffer };
 
 export function verified(req: Request): VerifiedRequest {
@@ -74,9 +74,9 @@ export class DeviceSignatureGuard implements CanActivate {
       throw new AppError('rate_limited', 'ip_limit');
     }
 
-    const timestamp = header(req, 'x-ft-timestamp');
-    const nonce = header(req, 'x-ft-nonce');
-    const signature = header(req, 'x-ft-signature');
+    const timestamp = header(req, 'x-jamo-timestamp');
+    const nonce = header(req, 'x-jamo-nonce');
+    const signature = header(req, 'x-jamo-signature');
     const now = Math.floor(Date.now() / 1000);
     if (!timestamp || !/^\d{10}$/.test(timestamp) || Math.abs(now - Number(timestamp)) > CLOCK_WINDOW_S) {
       throw new AppError('unauthenticated', 'timestamp_invalid');
@@ -88,7 +88,7 @@ export class DeviceSignatureGuard implements CanActivate {
     let deviceKey: string;
     let session: VerifiedRequest['session'];
     if (mode === 'device-key') {
-      const parsed = devicePublicKey.safeParse(header(req, 'x-ft-device-key'));
+      const parsed = devicePublicKey.safeParse(header(req, 'x-jamo-device-key'));
       if (!parsed.success) throw new AppError('unauthenticated', 'device_key_missing');
       deviceKey = parsed.data;
     } else {

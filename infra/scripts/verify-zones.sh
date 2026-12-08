@@ -56,7 +56,7 @@ expect_proxy_denies() {
   case "$r" in "") bad "proxy refuses $1 (no answer: is integrations running?)" ;; 2*) bad "proxy refuses $1 (got: $r)" ;; *) ok "proxy refuses $1 ($r)" ;; esac
 }
 
-psql_super() { docker compose exec -T postgres psql -U postgres -d finatrack -tAc "$1" | tr -d '\r'; }
+psql_super() { docker compose exec -T postgres psql -U postgres -d jamo -tAc "$1" | tr -d '\r'; }
 
 # vault_as <service> <METHOD> <path> [json body] -> HTTP status, using that service's AppRole.
 vault_as() {
@@ -183,16 +183,16 @@ fi
 echo "Keys (ADR-0024)"
 r=$(curl -s http://127.0.0.1:8200/v1/sys/health 2>/dev/null)
 [ -z "$r" ] && ok "vault is not published on the host" || bad "vault answered on the host"
-expect_vault identity GET kv/data/finatrack/deks/global 200 "" "identity can read the global wrapped data key"
+expect_vault identity GET kv/data/jamo/deks/global 200 "" "identity can read the global wrapped data key"
 expect_vault identity POST transit/sign/sig-audit-checkpoint 403 '{"input":"AA=="}' "identity cannot sign audit checkpoints"
-expect_vault audit-sink GET kv/data/finatrack/deks/global 403 "" "audit-sink cannot read data keys"
+expect_vault audit-sink GET kv/data/jamo/deks/global 403 "" "audit-sink cannot read data keys"
 expect_vault audit-sink POST transit/decrypt/owner-global 403 '{"ciphertext":"vault:v1:AA=="}' "audit-sink cannot unwrap data keys"
 expect_vault audit-sink GET transit/keys/sig-audit-checkpoint 200 "" "audit-sink can read the checkpoint public key"
-expect_vault portfolio GET kv/data/finatrack/deks/global no-credentials "" "portfolio has no Vault credentials"
+expect_vault portfolio GET kv/data/jamo/deks/global no-credentials "" "portfolio has no Vault credentials"
 expect_vault identity POST transit/encrypt/queue-mail 200 '{"plaintext":"AA=="}' "identity can encrypt queued emails"
 expect_vault identity POST transit/decrypt/queue-mail 403 '{"ciphertext":"vault:v1:AA=="}' "identity cannot decrypt queued emails"
 expect_vault integrations POST transit/encrypt/queue-mail 403 '{"plaintext":"AA=="}' "integrations cannot encrypt queued emails"
-expect_vault integrations GET kv/data/finatrack/deks/global 403 "" "integrations cannot read data keys"
+expect_vault integrations GET kv/data/jamo/deks/global 403 "" "integrations cannot read data keys"
 expect_vault integrations POST transit/decrypt/owner-global 403 '{"ciphertext":"vault:v1:AA=="}' "integrations cannot unwrap data keys"
 
 echo "Service tokens and mail queue (ADR-0008, ADR-0026)"

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { randomToken } from '../../security/crypto';
 
-const REQUEST_ID = Symbol('finatrack.requestId');
+const REQUEST_ID = Symbol('jamo.requestId');
 
 type WithRequestId = Request & { [REQUEST_ID]?: string };
 

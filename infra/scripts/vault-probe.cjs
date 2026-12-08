@@ -2,7 +2,7 @@
 // Vault with that service's own AppRole credentials (/run/vault) and prints the HTTP status
 // of one request. ADR-0024.
 //
-//   node - GET kv/data/finatrack/deks/global
+//   node - GET kv/data/jamo/deks/global
 //   node - POST transit/sign/sig-audit-checkpoint '{"input":"AA=="}'
 'use strict';
 const fs = require('node:fs');

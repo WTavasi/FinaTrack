@@ -17,7 +17,7 @@ The one-shot `vault-init` service runs on every `docker compose up`:
 
 | Service | Can |
 | --- | --- |
-| identity | Create, use and shred per-user data keys (`transit/keys/owner-*`, `kv/finatrack/deks/*`); encrypt queued emails (`queue-mail`) |
+| identity | Create, use and shred per-user data keys (`transit/keys/owner-*`, `kv/jamo/deks/*`); encrypt queued emails (`queue-mail`) |
 | audit-sink | Sign audit checkpoints and read their public key; nothing else |
 | integrations | Decrypt queued emails (`queue-mail`); nothing else |
 

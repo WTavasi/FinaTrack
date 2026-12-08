@@ -3,7 +3,7 @@
 version: v1
 services: []
 default:
-  name: finatrack-default
-  project: finatrack
+  name: jamo-default
+  project: jamo
   action: enforce
   allowed_domains: []

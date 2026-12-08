@@ -1,6 +1,6 @@
 import { SetMetadata } from '@nestjs/common';
 
-export const PUBLIC_ROUTE_KEY = 'finatrack:public-route';
+export const PUBLIC_ROUTE_KEY = 'jamo:public-route';
 
 /**
  * ADR-0010 / DESIGN.md P1: every route is denied unless it opts out explicitly.

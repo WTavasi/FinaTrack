@@ -61,10 +61,10 @@ function request(opts: Signed = {}): Request {
   const input = requestSigningInput({ method, path, timestamp, nonce, body });
   const signature = sign('sha256', input, opts.key ?? device.privateKey).toString('base64url');
   const all: Record<string, string | undefined> = {
-    'x-ft-timestamp': timestamp,
-    'x-ft-nonce': nonce,
-    'x-ft-signature': signature,
-    'x-ft-device-key': DEVICE_KEY,
+    'x-jamo-timestamp': timestamp,
+    'x-jamo-nonce': nonce,
+    'x-jamo-signature': signature,
+    'x-jamo-device-key': DEVICE_KEY,
     ...opts.headers,
   };
   const headers = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
@@ -129,10 +129,10 @@ describe('DeviceSignatureGuard before sign-in (device-key)', () => {
     ['an old timestamp', { skewS: -120 }, 'timestamp_invalid'],
     ['a future timestamp', { skewS: 120 }, 'timestamp_invalid'],
     ['a timestamp that is not 10 digits', { timestamp: '1.8e9' }, 'timestamp_invalid'],
-    ['no timestamp', { headers: { 'x-ft-timestamp': undefined } }, 'timestamp_invalid'],
+    ['no timestamp', { headers: { 'x-jamo-timestamp': undefined } }, 'timestamp_invalid'],
     ['a short nonce', { nonce: 'abc' }, 'signature_headers_invalid'],
-    ['no signature', { headers: { 'x-ft-signature': undefined } }, 'signature_headers_invalid'],
-    ['no device key', { headers: { 'x-ft-device-key': undefined } }, 'device_key_missing'],
+    ['no signature', { headers: { 'x-jamo-signature': undefined } }, 'signature_headers_invalid'],
+    ['no device key', { headers: { 'x-jamo-device-key': undefined } }, 'device_key_missing'],
     ['a signature from another key', { key: other.privateKey }, 'signature_invalid'],
   ])('refuses %s', async (_name, opts, detail) => {
     await expect(guard.canActivate(contextFor('device-key', request(opts)))).rejects.toThrow(denied(detail));
@@ -178,10 +178,10 @@ describe('DeviceSignatureGuard before sign-in (device-key)', () => {
 
 describe('DeviceSignatureGuard with a session', () => {
   const sessionRequest = (opts: Signed = {}) =>
-    request({ path: '/v1/me', method: 'GET', body: '', ...opts, headers: { 'x-ft-device-key': undefined, authorization: `Bearer ${TOKEN}`, ...opts.headers } });
+    request({ path: '/v1/me', method: 'GET', body: '', ...opts, headers: { 'x-jamo-device-key': undefined, authorization: `Bearer ${TOKEN}`, ...opts.headers } });
 
   it('takes the device key from the session, never from the request', async () => {
-    const req = sessionRequest({ headers: { 'x-ft-device-key': other.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') } });
+    const req = sessionRequest({ headers: { 'x-jamo-device-key': other.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') } });
     await expect(guard.canActivate(contextFor('session', req))).resolves.toBe(true);
     expect(verified(req)).toMatchObject({ deviceKey: DEVICE_KEY, session: { userId: 'u1', token: TOKEN } });
     expect(identityCalls[0]).toEqual(['POST', '/internal/sessions/resolve', 'sessions.resolve', { headers: { 'x-session-token': TOKEN } }]);

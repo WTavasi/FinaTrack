@@ -1,6 +1,6 @@
-# FinaTrack
+# Jamo
 
-**All your money in one place.** FinaTrack brings M-Pesa, bank and online accounts
+**All your money in one place.** Jamo brings M-Pesa, bank and online accounts
 together on one screen, so you can see your total balance, move money in and out of
 each account, and keep track of the goals you are saving towards.
 
@@ -165,7 +165,7 @@ You need a Mac with Xcode (latest stable version recommended).
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/WTavasi/FinaTrack.git
+   git clone https://github.com/WTavasi/Jamo.git
    ```
 2. Open `legacy/uikit/FinaTrack.xcodeproj` in Xcode (the original app, tagged `v1-uikit`).
 3. Pick a simulator or a connected iPhone as the run target.
@@ -198,7 +198,7 @@ and real sign in are the next big steps.
 
 ## Next version
 
-FinaTrack is being rebuilt in SwiftUI as a secure, Kenya-first home for every account:
+Jamo ("one" in Sheng) is the original FinaTrack app rebuilt in SwiftUI as a secure, Kenya-first home for every account:
 M-Pesa, banks, SACCOs, investments and more, with live prices and multi-currency support.
 
 The design document, architecture decision records (ADRs), threat models and contributor
@@ -214,7 +214,7 @@ docker compose up -d --build --wait
 ./infra/scripts/verify-zones.sh
 ```
 
-Open `ios/FinaTrack.xcodeproj` and run the `FinaTrack` scheme on an iOS 26 simulator.
+Open `ios/Jamo.xcodeproj` and run the `Jamo` scheme on an iOS 26 simulator.
 
 ## Author
 

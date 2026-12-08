@@ -11,15 +11,15 @@ rules in the same change, or pull requests wait forever for a check that no long
 Apply or update it (needs the GitHub CLI and admin rights):
 
 ```bash
-gh api -X POST repos/WTavasi/FinaTrack/rulesets --input infra/github/ruleset-main.json
+gh api -X POST repos/WTavasi/Jamo/rulesets --input infra/github/ruleset-main.json
 ```
 
-To update an existing ruleset, use `-X PUT repos/WTavasi/FinaTrack/rulesets/<id>`.
+To update an existing ruleset, use `-X PUT repos/WTavasi/Jamo/rulesets/<id>`.
 
 To check by hand that the live rules match this file:
 
 ```bash
-gh api repos/WTavasi/FinaTrack/rulesets/<id> > /tmp/live.json
+gh api repos/WTavasi/Jamo/rulesets/<id> > /tmp/live.json
 python3 infra/github/compare_ruleset.py infra/github/ruleset-main.json /tmp/live.json
 ```
 

@@ -1,6 +1,6 @@
 import { applyDecorators, type CanActivate, SetMetadata, type Type, UseGuards } from '@nestjs/common';
 
-export const DEVICE_SIGNED_KEY = 'finatrack:device-signed';
+export const DEVICE_SIGNED_KEY = 'jamo:device-signed';
 
 /** Whether the route needs a session (signed in) or only a device key (sign-up, sign-in). */
 export type DeviceSignedMode = 'session' | 'device-key';

@@ -29,7 +29,7 @@ export class MailpitTransport implements MailTransport {
     const response = await fetch(`${this.baseUrl}/api/v1/send`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ From: { Email: this.from, Name: 'FinaTrack' }, To: [{ Email: mail.to }], Subject: mail.subject, Text: mail.text }),
+      body: JSON.stringify({ From: { Email: this.from, Name: 'Jamo' }, To: [{ Email: mail.to }], Subject: mail.subject, Text: mail.text }),
       redirect: 'error',
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });

@@ -39,10 +39,10 @@ vault read transit/keys/queue-mail >/dev/null 2>&1 \
   || vault write -f transit/keys/queue-mail type=aes256-gcm96 >/dev/null
 
 # Global data key for lookup hashes (email, session tokens, recovery codes).
-if ! vault kv get kv/finatrack/deks/global >/dev/null 2>&1; then
+if ! vault kv get kv/jamo/deks/global >/dev/null 2>&1; then
   vault write -f transit/keys/owner-global type=aes256-gcm96 >/dev/null
   wrapped=$(vault write -field=ciphertext -f transit/datakey/wrapped/owner-global bits=256)
-  vault kv put -cas=0 kv/finatrack/deks/global wrapped="$wrapped" >/dev/null
+  vault kv put -cas=0 kv/jamo/deks/global wrapped="$wrapped" >/dev/null
 fi
 
 for svc in $SERVICES; do

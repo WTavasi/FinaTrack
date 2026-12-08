@@ -36,10 +36,10 @@ rules:
   - id: cryptokit-outside-layer-swift
     languages: [swift]
     severity: ERROR
-    message: Cryptography only through ios/FinaTrack/Security/Crypto (ADR-0007).
+    message: Cryptography only through ios/Jamo/Security/Crypto (ADR-0007).
     paths:
       include: [/ios/]
-      exclude: [/ios/FinaTrack/Security/Crypto/]
+      exclude: [/ios/Jamo/Security/Crypto/]
     pattern-regex: '^\s*import\s+(CryptoKit|CommonCrypto)\b'
   - id: no-sms-provider
     languages: [generic]

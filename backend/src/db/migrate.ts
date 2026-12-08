@@ -16,7 +16,7 @@ async function main(): Promise<void> {
   const logger = new JsonLogger('migrate');
   const client = new Client({
     host: process.env.DATABASE_HOST,
-    database: process.env.DATABASE_NAME ?? 'finatrack',
+    database: process.env.DATABASE_NAME ?? 'jamo',
     user: process.env.DATABASE_USER ?? 'migrator',
     password: readSecret('migrator_db_password'),
     connectionTimeoutMillis: 5000,
@@ -24,8 +24,8 @@ async function main(): Promise<void> {
   await client.connect();
   try {
     const role = await client.query<{ current_user: string }>('SELECT current_user');
-    if (role.rows[0]?.current_user !== 'finatrack_owner') {
-      throw new Error('migrator must run as finatrack_owner (ALTER ROLE migrator SET role)');
+    if (role.rows[0]?.current_user !== 'jamo_owner') {
+      throw new Error('migrator must run as jamo_owner (ALTER ROLE migrator SET role)');
     }
     await client.query('SELECT pg_advisory_lock($1)', [LOCK_ID]);
     await client.query(`CREATE TABLE IF NOT EXISTS meta.schema_migrations (
