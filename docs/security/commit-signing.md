@@ -1,6 +1,6 @@
 # Signing commits with SSH
 
-[ADR-0021](../adr/0021-no-merge-wait-ssh-signed-commits.md) requires every commit to be signed
+ADR-0021 requires every commit to be signed
 with an SSH key, and the `main` ruleset rejects unsigned commits. This guide sets that up once
 per computer on macOS.
 

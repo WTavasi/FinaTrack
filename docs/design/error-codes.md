@@ -1,7 +1,7 @@
 # Error code catalogue
 
 Every error response from every service has one shape
-([ADR-0010](../adr/0010-fail-closed-error-model.md)):
+(ADR-0010):
 
 ```json
 { "error": { "code": "not_found", "message": "We couldn't find that.", "requestId": "c0f1…" } }

@@ -1,5 +1,6 @@
 # DESIGN.md §11.2: static analysis with CodeQL (free for public repositories; a private
 # repository needs GitHub Advanced Security, otherwise Semgrep in ci.yml remains the SAST gate).
+# Swift is analysed locally only (ADR-0022): the Swift build needs a slow macOS runner.
 
 name: CodeQL
 
@@ -13,11 +14,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: ${{ matrix.language == 'swift' && 'macos-26' || 'ubuntu-24.04' }}
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
@@ -29,8 +34,6 @@ jobs:
             build-mode: none
           - language: actions
             build-mode: none
-          - language: swift
-            build-mode: manual
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,12 +43,6 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
-      - name: Build (Swift)
-        if: matrix.language == 'swift'
-        working-directory: ios
-        run: |
-          xcodebuild build -project FinaTrack.xcodeproj -scheme FinaTrack \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}

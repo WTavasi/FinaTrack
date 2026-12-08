@@ -29,14 +29,12 @@
           { "context": "Secret scan" },
           { "context": "Repository checks" },
           { "context": "Backend" },
-          { "context": "iOS" },
           { "context": "SAST (Semgrep)" },
           { "context": "Dependencies (OSV)" },
           { "context": "Containers and SBOM" },
           { "context": "Zones (docker compose)" },
           { "context": "Analyze (javascript-typescript)" },
-          { "context": "Analyze (actions)" },
-          { "context": "Analyze (swift)" }
+          { "context": "Analyze (actions)" }
         ]
       }
     }

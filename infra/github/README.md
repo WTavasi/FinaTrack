@@ -1,8 +1,8 @@
 # GitHub settings (ADR-0017)
 
 `ruleset-main.json` is the protection for `main`, in the format of GitHub's rulesets API. It is
-applied by the repository owner (settings cannot be changed from CI) and checked daily by
-`.github/workflows/branch-protection-drift.yml`.
+applied by the repository owner (settings cannot be changed from CI). The rules are switched off
+for now, and the daily drift check was removed with them (ADR-0022).
 
 Apply or update it (needs the GitHub CLI and admin rights):
 
@@ -12,8 +12,12 @@ gh api -X POST repos/WTavasi/FinaTrack/rulesets --input infra/github/ruleset-mai
 
 To update an existing ruleset, use `-X PUT repos/WTavasi/FinaTrack/rulesets/<id>`.
 
-The drift check needs a fine-grained token with **Administration: read** on this repository,
-saved as the Actions secret `RULESET_READ_TOKEN`.
+To check by hand that the live rules match this file:
+
+```bash
+gh api repos/WTavasi/FinaTrack/rulesets/<id> > /tmp/live.json
+python3 infra/github/compare_ruleset.py infra/github/ruleset-main.json /tmp/live.json
+```
 
 When a second reviewer joins, set `required_approving_review_count` to 1 and
 `require_code_owner_review` to true, and supersede ADR-0017.

@@ -1,6 +1,6 @@
 # Dependency register
 
-DESIGN.md §11.4 and [ADR-0003](../adr/0003-technology-stack.md). Every dependency that has
+DESIGN.md §11.4 and ADR-0003. Every dependency that has
 **native code**, **install scripts** or **network access** at run time is listed here, with
 why it is needed and how it is contained. CI (`backend/scripts/ci/dependency-register.mts`)
 fails if an installed package with an install script or native code has no row below.
@@ -32,4 +32,4 @@ advertising SDKs).
 | `postgres:18-alpine` | Digest | `data` network only | |
 | `redis:8-alpine` | Digest | `data` network only | ACL users per service |
 | `hashicorp/vault:2.2.2` | Digest | `data` network only | Development mode locally |
-| Smokescreen v1.0.1 (built from source on `golang:1-alpine`, runs on `alpine:3`) | Release tag + base digests | The only container with a route out | [ADR-0009](../adr/0009-egress-allowlist-ssrf.md) |
+| Smokescreen v1.0.1 (built from source on `golang:1-alpine`, runs on `alpine:3`) | Release tag + base digests | The only container with a route out | ADR-0009 |

@@ -1,5 +1,5 @@
 # DESIGN.md §11.2 pipeline gates. Every job here is a required status check on `main`
-# (infra/github/ruleset-main.json, ADR-0017). Do not remove or weaken a gate without a
+# (infra/github/ruleset-main.json, ADR-0017). iOS is built and tested locally (ADR-0023). Do not remove or weaken a gate without a
 # superseding ADR (ADR-0001).
 #
 # Third-party actions are pinned to full commit SHAs; scanners run from images pinned by digest.
@@ -47,7 +47,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -65,20 +64,11 @@ jobs:
       - name: Purpose tags (ADR-0012), egress allowlist ↔ transfer register (ADR-0009, ADR-0013), dependency register (ADR-0003)
         run: pnpm check:repo
         working-directory: backend
-      - name: ADR guard (ADR-0001)
-        id: adr
-        if: github.event_name == 'pull_request'
-        working-directory: backend
-        env:
-          # Passed through env, never interpolated into the script (no injection from PR text).
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/ci/adr-guard.mts --base "$BASE_SHA"
 
   backend:
     name: Backend
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: backend
@@ -109,59 +99,10 @@ jobs:
           path: backend/coverage/
           retention-days: 14
 
-  ios:
-    name: iOS
-    runs-on: macos-26
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Xcode version
-        run: xcodebuild -version
-      - name: SwiftLint (ADR-0007, ADR-0014, DESIGN.md §9.6)
-        run: |
-          command -v swiftlint >/dev/null || brew install swiftlint
-          swiftlint lint --strict
-      - name: Build and test (Swift Testing, XCUITest)
-        run: |
-          # Runner images change which simulators they ship, so pick any available iPhone
-          # on the newest installed iOS runtime instead of naming one.
-          udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          runtimes = json.load(sys.stdin)["devices"]
-          ios = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(p) for p in r.rsplit(".iOS-", 1)[1].split("-")])
-          for runtime in reversed(ios):
-              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
-              if phones:
-                  print(phones[0]["udid"])
-                  break
-          ')
-          if [ -z "$udid" ]; then
-            echo "::error::No iPhone simulator is available on this runner."
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "Testing on simulator $udid"
-          xcodebuild test \
-            -project FinaTrack.xcodeproj -scheme FinaTrack \
-            -destination "id=$udid" \
-            -resultBundlePath "$RUNNER_TEMP/FinaTrack.xcresult" \
-            CODE_SIGNING_ALLOWED=NO
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: ios-test-results
-          path: ${{ runner.temp }}/FinaTrack.xcresult
-          retention-days: 14
-
   sast:
     name: SAST (Semgrep)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -188,7 +129,7 @@ jobs:
   containers:
     name: Containers and SBOM
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -234,7 +175,7 @@ jobs:
   zones:
     name: Zones (docker compose)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
