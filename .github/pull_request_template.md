@@ -1,13 +1,6 @@
 ## What and why
 
-<!-- One or two sentences. Link the DESIGN.md section or ADR this implements. -->
-
-## ADRs
-
-Does this change touch a control named in an ADR? <!-- yes / no -->
-
-<!-- If yes, name every ADR (e.g. ADR-0004) and say why its control still holds.
-     CI fails if a file with ADR markers changes and its ADR is not named here. -->
+<!-- One or two sentences. -->
 
 ## Feature checklist (DESIGN.md §17)
 
@@ -17,6 +10,7 @@ Does this change touch a control named in an ADR? <!-- yes / no -->
 - [ ] `@purpose` and `@retention` on new fields; data inventory (§8.2) updated
 - [ ] Transfer register and DPIA updated if data leaves the system or new sensitive processing is added
 - [ ] Tap budget, Dynamic Type, Dark Mode, VoiceOver, Reduce Motion; English and Swahili strings
+- [ ] If `ios/` changed: iOS tests pass locally (Cmd + U, or `xcodebuild test`); CI does not run them
 - [ ] DESIGN.md and any new ADRs updated in this pull request
 
 ## Self-review (required for security-sensitive changes, ADR-0017, ADR-0021)

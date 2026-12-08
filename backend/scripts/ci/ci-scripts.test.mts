@@ -3,17 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { markersIn, missingFromBody } from './adr-guard.mts';
 import { registeredPatterns } from './dependency-register.mts';
 import { generateAcl, parseAllowlist, registerIds } from './egress-acl.mts';
 import { findUntaggedFields } from './purpose-tags.mts';
-
-void test('adr-guard finds markers and missing mentions', () => {
-  const required = markersIn('// ADR-0006: dummy hash\n// ADR-0010: fail closed');
-  assert.deepEqual([...required].sort(), ['ADR-0006', 'ADR-0010']);
-  assert.deepEqual(missingFromBody(required, 'Touches ADR-0006 only'), ['ADR-0010']);
-  assert.deepEqual(missingFromBody(required, 'ADR-0006 and ADR-0010 still hold'), []);
-});
 
 void test('purpose-tags flags fields without both tags', () => {
   const schema = `

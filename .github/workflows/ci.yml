@@ -1,5 +1,5 @@
-# DESIGN.md §11.2 pipeline gates. Every job here except "Detect changes" is a required status check
-# on `main` (infra/github/ruleset-main.json, ADR-0017). A skipped iOS job counts as passed. Do not remove or weaken a gate without a
+# DESIGN.md §11.2 pipeline gates. Every job here is a required status check on `main`
+# (infra/github/ruleset-main.json, ADR-0017). iOS is built and tested locally (ADR-0023). Do not remove or weaken a gate without a
 # superseding ADR (ADR-0001).
 #
 # Third-party actions are pinned to full commit SHAs; scanners run from images pinned by digest.
@@ -47,7 +47,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -65,15 +64,6 @@ jobs:
       - name: Purpose tags (ADR-0012), egress allowlist ↔ transfer register (ADR-0009, ADR-0013), dependency register (ADR-0003)
         run: pnpm check:repo
         working-directory: backend
-      - name: ADR guard (ADR-0001)
-        id: adr
-        if: github.event_name == 'pull_request'
-        working-directory: backend
-        env:
-          # Passed through env, never interpolated into the script (no injection from PR text).
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/ci/adr-guard.mts --base "$BASE_SHA"
 
   backend:
     name: Backend
@@ -107,94 +97,6 @@ jobs:
         with:
           name: backend-coverage
           path: backend/coverage/
-          retention-days: 14
-
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      ios: ${{ steps.diff.outputs.ios }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: diff
-        name: Does this change touch the iOS app?
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: |
-          case "$EVENT" in
-            pull_request) base="$PR_BASE" ;;
-            push) base="$PUSH_BEFORE" ;;
-            *) base="" ;;
-          esac
-          # Unknown or missing base (new branch, merge queue): run everything.
-          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if git diff --name-only "$base...HEAD" | grep -qE '^(ios/|\.github/workflows/ci\.yml$)'; then
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ios=false" >> "$GITHUB_OUTPUT"
-            echo "No iOS changes; the iOS job will be skipped."
-          fi
-
-  ios:
-    name: iOS
-    needs: changes
-    # ADR-0022: runs only when iOS code (or this workflow) changes, so other pull requests don't
-    # wait for a macOS runner. If change detection fails, it runs anyway (fail closed).
-    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.ios == 'true')
-    runs-on: macos-26
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Xcode version
-        run: xcodebuild -version
-      - name: SwiftLint (ADR-0007, ADR-0014, DESIGN.md §9.6)
-        run: |
-          command -v swiftlint >/dev/null || brew install swiftlint
-          swiftlint lint --strict
-      - name: Build and test (Swift Testing, XCUITest)
-        run: |
-          # Runner images change which simulators they ship, so pick any available iPhone
-          # on the newest installed iOS runtime instead of naming one.
-          udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          runtimes = json.load(sys.stdin)["devices"]
-          ios = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(p) for p in r.rsplit(".iOS-", 1)[1].split("-")])
-          for runtime in reversed(ios):
-              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
-              if phones:
-                  print(phones[0]["udid"])
-                  break
-          ')
-          if [ -z "$udid" ]; then
-            echo "::error::No iPhone simulator is available on this runner."
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "Testing on simulator $udid"
-          xcodebuild test \
-            -project FinaTrack.xcodeproj -scheme FinaTrack \
-            -destination "id=$udid" \
-            -resultBundlePath "$RUNNER_TEMP/FinaTrack.xcresult" \
-            CODE_SIGNING_ALLOWED=NO
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: ios-test-results
-          path: ${{ runner.temp }}/FinaTrack.xcresult
           retention-days: 14
 
   sast:

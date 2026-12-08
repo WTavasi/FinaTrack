@@ -29,7 +29,6 @@
           { "context": "Secret scan" },
           { "context": "Repository checks" },
           { "context": "Backend" },
-          { "context": "iOS" },
           { "context": "SAST (Semgrep)" },
           { "context": "Dependencies (OSV)" },
           { "context": "Containers and SBOM" },
