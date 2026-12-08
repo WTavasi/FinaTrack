@@ -7,6 +7,7 @@ RUN npm install --global --ignore-scripts pnpm@12.8.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json tsconfig.build.json ./
+COPY prisma ./prisma
 COPY src ./src
 COPY config ./config
 RUN pnpm build && pnpm prune --prod --ignore-scripts
@@ -21,6 +22,8 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/config ./config
+# ADR-0024: SQL migrations, applied by the one-shot `migrate` service (dist/db/migrate.js).
+COPY --from=build /app/prisma/migrations ./prisma/migrations
 USER node
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 CMD ["node", "dist/common/health/probe.js"]
 ENTRYPOINT ["node", "--disable-proto=throw"]

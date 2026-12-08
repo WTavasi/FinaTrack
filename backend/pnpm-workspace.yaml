@@ -2,6 +2,11 @@
 # Install scripts are denied unless listed here AND in docs/security/dependencies.md.
 allowBuilds:
   '@parcel/watcher': false
+  # Prisma's install scripts download native engine binaries. Not needed: the Prisma 7 client is
+  # TypeScript, `prisma generate` runs on WebAssembly, and migrations are plain SQL applied by
+  # scripts/db/migrate.mts. See docs/security/dependencies.md.
+  '@prisma/engines': false
+  prisma: false
 # Wait seven days before installing a newly published version (limits exposure to hijacked releases).
 minimumReleaseAge: 10080
 engineStrict: true

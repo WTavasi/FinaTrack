@@ -86,15 +86,20 @@ services:
       SERVICE_NAME: identity
       HOST: 172.31.2.11
       DATA_STORE_REGIONS: postgres=local,redis=local,vault=local
+      VAULT_ADDR: http://172.31.3.22:8200
     networks:
       core: { ipv4_address: 172.31.2.11 }
       data: { ipv4_address: 172.31.3.11 }
       audit: { ipv4_address: 172.31.6.11 }
     secrets: [identity_db_password, redis_identity_password]
+    volumes:
+      # ADR-0024: this service's own Vault AppRole credentials, nobody else's.
+      - { type: volume, source: vault-creds, target: /run/vault, read_only: true, volume: { subpath: identity } }
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-      vault: { condition: service_healthy }
+      vault-init: { condition: service_completed_successfully }
+      migrate: { condition: service_completed_successfully }
 
   portfolio:
     <<: *service
@@ -179,11 +184,33 @@ services:
       <<: *service-env
       SERVICE_NAME: audit-sink
       HOST: 172.31.6.14
-      DATA_STORE_REGIONS: postgres=local
+      DATA_STORE_REGIONS: postgres=local,vault=local
+      DATABASE_HOST: 172.31.3.20
+      VAULT_ADDR: http://172.31.3.22:8200
     networks:
       audit: { ipv4_address: 172.31.6.14 }
       data: { ipv4_address: 172.31.3.14 }
     secrets: [audit_db_password]
+    volumes:
+      - { type: volume, source: vault-creds, target: /run/vault, read_only: true, volume: { subpath: audit-sink } }
+    depends_on:
+      postgres: { condition: service_healthy }
+      vault-init: { condition: service_completed_successfully }
+      migrate: { condition: service_completed_successfully }
+
+  # ADR-0024: applies prisma/migrations/*.sql, then exits. Runs on every `up`; already-applied
+  # migrations are skipped.
+  migrate:
+    <<: *service
+    command: ["dist/db/migrate.js"]
+    restart: "no"
+    healthcheck: { disable: true }
+    environment:
+      NODE_ENV: development
+      DATABASE_HOST: 172.31.3.20
+    networks:
+      data: { ipv4_address: 172.31.3.15 }
+    secrets: [migrator_db_password]
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -201,7 +228,7 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     secrets:
-      [postgres_superuser_password, identity_db_password, portfolio_db_password, integrations_db_password, audit_db_password]
+      [postgres_superuser_password, identity_db_password, portfolio_db_password, integrations_db_password, audit_db_password, migrator_db_password]
     networks:
       data: { ipv4_address: 172.31.3.20 }
     healthcheck:
@@ -228,26 +255,47 @@ services:
       timeout: 3s
       retries: 10
 
+  # ADR-0024: file storage (survives restarts), unsealed and configured by vault-init.
   vault:
     <<: *hardened
-    # Development mode only: in memory, unsealed (see infra/vault/README.md).
     image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
-    cap_add: [SETGID, SETUID]
+    # CHOWN lets the entrypoint hand the storage volume to the unprivileged vault user.
+    cap_add: [CHOWN, SETGID, SETUID]
     environment:
       SKIP_SETCAP: "true"
-      VAULT_ADDR: http://127.0.0.1:8200
-    entrypoint:
-      - /bin/sh
-      - -c
-      - VAULT_DEV_ROOT_TOKEN_ID="$$(cat /run/secrets/vault_dev_root_token)" exec docker-entrypoint.sh server -dev -dev-listen-address=0.0.0.0:8200
-    secrets: [vault_dev_root_token]
+    # Kept outside /vault/config: the image's entrypoint already loads that folder, and
+    # loading the same file twice declares the listener twice ("address already in use").
+    command: ["server", "-config=/etc/vault/vault.hcl"]
+    volumes:
+      - vault-data:/vault/file
+      - ./vault/vault.hcl:/etc/vault/vault.hcl:ro
     networks:
       data: { ipv4_address: 172.31.3.22 }
     healthcheck:
-      test: ["CMD", "vault", "status"]
+      # Healthy once the API answers, sealed or not; vault-init unseals it.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8200/v1/sys/health?sealedcode=200&uninitcode=200"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  vault-init:
+    <<: *hardened
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    restart: "no"
+    # Root only to write into the freshly created, root-owned volumes; still no capabilities
+    # and no-new-privileges. The credentials it writes are 0444 so the services' `node` user
+    # can read them. This one-shot container is never reachable by anything else.
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/vault/vault-init.sh"]
+    volumes:
+      - vault-init:/vault/init
+      - vault-creds:/vault/creds
+      - ./vault/vault-init.sh:/vault/vault-init.sh:ro
+      - ./vault/policies:/vault/policies:ro
+    networks:
+      data: { ipv4_address: 172.31.3.23 }
+    depends_on:
+      vault: { condition: service_healthy }
 
 networks:
   edge:
@@ -274,6 +322,10 @@ networks:
 
 volumes:
   postgres-data:
+  vault-data:
+  # Development only: Vault's unseal key and root token (ADR-0024).
+  vault-init:
+  vault-creds:
 
 secrets:
   postgres_superuser_password: { file: ./.secrets/postgres_superuser_password }
@@ -281,7 +333,7 @@ secrets:
   portfolio_db_password: { file: ./.secrets/portfolio_db_password }
   integrations_db_password: { file: ./.secrets/integrations_db_password }
   audit_db_password: { file: ./.secrets/audit_db_password }
-  vault_dev_root_token: { file: ./.secrets/vault_dev_root_token }
+  migrator_db_password: { file: ./.secrets/migrator_db_password }
   redis_users_acl: { file: ./.secrets/redis_users.acl }
   redis_healthcheck_password: { file: ./.secrets/redis_healthcheck_password }
   redis_identity_password: { file: ./.secrets/redis_identity_password }

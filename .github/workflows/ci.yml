@@ -184,7 +184,7 @@ jobs:
         run: |
           ./infra/scripts/bootstrap-secrets.sh
           docker compose up -d --build --wait --wait-timeout 180
-      - name: Verify trust zones and egress (ADR-0008, ADR-0009, ADR-0011)
+      - name: Verify trust zones, egress, keys, migrations and audit chain (ADR-0008, ADR-0009, ADR-0011, ADR-0024)
         run: ./infra/scripts/verify-zones.sh
       - name: Service logs
         if: failure()

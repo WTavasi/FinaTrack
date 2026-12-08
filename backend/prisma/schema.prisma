@@ -2,11 +2,223 @@
 //
 // ADR-0012: every field MUST have a doc comment `/// @purpose <why> @retention <rule>`.
 // CI fails otherwise (backend/scripts/ci/purpose-tags.mts). Fields follow the data inventory
-// in docs/design/DESIGN.md §8.2; a field that is not in the inventory is not created.
+// in the design document §8.2; a field that is not in the inventory is not created.
 // ADR-0014: money is BigInt minor units plus a Char(3) ISO 4217 code, never Float or Decimal.
 //
-// Models arrive in Phase 1 (identity) and Phase 2 (portfolio). Prisma itself is added then.
+// ADR-0024: this file is for the type-safe client only. The database is changed by the SQL
+// files in prisma/migrations/, which must match it. Foreign keys live in that SQL; models
+// carry plain id columns rather than Prisma relation fields.
+// Columns marked [encrypted] hold a crypto-layer envelope (JSON text), never plaintext.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
 
 datasource db {
   provider = "postgresql"
+  schemas  = ["identity", "audit"]
+}
+
+enum UserRole {
+  owner
+  admin
+
+  @@schema("identity")
+}
+
+enum UserStatus {
+  pending_verification
+  active
+  pending_deletion
+
+  @@schema("identity")
+}
+
+enum AttestationStatus {
+  unavailable
+  attested
+  failed
+
+  @@schema("identity")
+}
+
+model User {
+  /// @purpose Random account identifier (never sequential, §6.1) @retention Until deletion
+  id              String     @id @db.Uuid
+  /// @purpose Sign-in identifier and security notices [encrypted] @retention Until deletion
+  email           String
+  /// @purpose Find the account by email without decrypting (keyed hash) @retention Until deletion
+  emailLookup     String     @unique @map("email_lookup")
+  /// @purpose Greeting in the app [encrypted] @retention Until deletion
+  preferredName   String     @map("preferred_name")
+  /// @purpose Formatting and which providers are shown (ISO 3166-1 alpha-2) @retention Until deletion
+  country         String     @db.Char(2)
+  /// @purpose Language and number formatting (BCP 47) @retention Until deletion
+  locale          String
+  /// @purpose Currency totals are shown in (ISO 4217) @retention Until deletion
+  displayCurrency String     @map("display_currency") @db.Char(3)
+  /// @purpose Role-based access control, loaded from the database on every request (§6) @retention Until deletion
+  role            UserRole   @default(owner)
+  /// @purpose Account lifecycle (verification, deletion grace period) @retention Until deletion
+  status          UserStatus @default(pending_verification)
+  /// @purpose Account age for support and security review @retention Until deletion
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("users")
+  @@schema("identity")
+}
+
+model PasswordCredential {
+  /// @purpose Owner of the credential @retention Until replaced or deletion
+  userId     String   @id @map("user_id") @db.Uuid
+  /// @purpose Fallback sign-in factor (Argon2id hash only, ADR-0006) @retention Until replaced or deletion
+  argon2idHash String @map("argon2id_hash")
+  /// @purpose Notify on change; detect stale credentials @retention Until replaced or deletion
+  updatedAt  DateTime @map("updated_at") @db.Timestamptz(3)
+
+  @@map("password_credentials")
+  @@schema("identity")
+}
+
+model TotpFactor {
+  /// @purpose Owner of the factor @retention Until removed or deletion
+  userId       String    @id @map("user_id") @db.Uuid
+  /// @purpose Second factor secret [encrypted] @retention Until removed or deletion
+  secret       String
+  /// @purpose Refuse reuse of a code in the same time step (replay) @retention Until removed or deletion
+  lastUsedStep BigInt?   @map("last_used_step")
+  /// @purpose Only a confirmed authenticator counts as a factor @retention Until removed or deletion
+  confirmedAt  DateTime? @map("confirmed_at") @db.Timestamptz(3)
+
+  @@map("totp_factors")
+  @@schema("identity")
+}
+
+model RecoveryCode {
+  /// @purpose Row identifier @retention Until used, regenerated or deletion
+  id       String    @id @db.Uuid
+  /// @purpose Owner of the code @retention Until used, regenerated or deletion
+  userId   String    @map("user_id") @db.Uuid
+  /// @purpose Single-use recovery (keyed hash only) @retention Until used, regenerated or deletion
+  codeHash String    @unique @map("code_hash")
+  /// @purpose Make each code single-use @retention Until used, regenerated or deletion
+  usedAt   DateTime? @map("used_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("recovery_codes")
+  @@schema("identity")
+}
+
+model Device {
+  /// @purpose Device identifier bound to sessions @retention Until removed; 90 days after last use
+  id                String            @id @db.Uuid
+  /// @purpose Owner of the device @retention Until removed; 90 days after last use
+  userId            String            @map("user_id") @db.Uuid
+  /// @purpose Verify request signatures (P-256 SPKI, ADR-0004) @retention Until removed; 90 days after last use
+  publicKey         String            @unique @map("public_key")
+  /// @purpose Let the user recognise the device in the device list [encrypted] @retention Until removed; 90 days after last use
+  name              String
+  /// @purpose Policy rules that need App Attest (ADR-0018) @retention Until removed; 90 days after last use
+  attestationStatus AttestationStatus @default(unavailable) @map("attestation_status")
+  /// @purpose New-device cooling-off (§5.4) @retention Until removed; 90 days after last use
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// @purpose Device list and retention of unused devices @retention Until removed; 90 days after last use
+  lastSeenAt        DateTime          @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  /// @purpose New-country risk signal (§6.2), country only @retention Until removed; 90 days after last use
+  lastCountry       String?           @map("last_country") @db.Char(2)
+  /// @purpose Revoked devices can never sign in again @retention Until removed; 90 days after last use
+  revokedAt         DateTime?         @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("devices")
+  @@schema("identity")
+}
+
+model Session {
+  /// @purpose Find the session by token without storing the token (keyed hash) @retention Expiry + 30 days
+  tokenHash       String    @id @map("token_hash")
+  /// @purpose Session owner @retention Expiry + 30 days
+  userId          String    @map("user_id") @db.Uuid
+  /// @purpose Device whose key must sign every request @retention Expiry + 30 days
+  deviceId        String    @map("device_id") @db.Uuid
+  /// @purpose Authentication strength (1 password, 2 multi-factor) @retention Expiry + 30 days
+  aal             Int       @db.SmallInt
+  /// @purpose Step-up freshness (§5.4) @retention Expiry + 30 days
+  authenticatedAt DateTime  @map("authenticated_at") @db.Timestamptz(3)
+  /// @purpose Idle expiry, 7 days (ADR-0004) @retention Expiry + 30 days
+  lastUsedAt      DateTime  @map("last_used_at") @db.Timestamptz(3)
+  /// @purpose Absolute expiry, 30 days (ADR-0004) @retention Expiry + 30 days
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  /// @purpose Instant revocation @retention Expiry + 30 days
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([deviceId])
+  @@map("sessions")
+  @@schema("identity")
+}
+
+model Consent {
+  /// @purpose Row identifier @retention Until deletion + period required by law
+  id            String   @id @db.Uuid
+  /// @purpose Whose choice this is @retention Until deletion + period required by law
+  userId        String   @map("user_id") @db.Uuid
+  /// @purpose Which optional processing the choice covers @retention Until deletion + period required by law
+  purpose       String
+  /// @purpose Which privacy notice was shown @retention Until deletion + period required by law
+  noticeVersion String   @map("notice_version")
+  /// @purpose The choice made (off by default, DPA s. 41) @retention Until deletion + period required by law
+  granted       Boolean
+  /// @purpose When the choice was made @retention Until deletion + period required by law
+  at            DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("consents")
+  @@schema("identity")
+}
+
+model AuditEvent {
+  /// @purpose Order of the hash chain @retention 7 years
+  id              BigInt   @id
+  /// @purpose Who acted, as a per-user keyed hash (ADR-0011) @retention 7 years
+  actorPseudonym  String?  @map("actor_pseudonym")
+  /// @purpose Which device acted, as a keyed hash (ADR-0011) @retention 7 years
+  devicePseudonym String?  @map("device_pseudonym")
+  /// @purpose What happened (e.g. sign_in) @retention 7 years
+  type            String
+  /// @purpose Outcome (success, failure, denied) @retention 7 years
+  result          String
+  /// @purpose Which policy rule decided @retention 7 years
+  ruleId          String?  @map("rule_id")
+  /// @purpose Correlate with service logs @retention 7 years
+  requestId       String?  @map("request_id")
+  /// @purpose Coarse location for risk review (country only) @retention 7 years
+  country         String?  @db.Char(2)
+  /// @purpose When it happened @retention 7 years
+  at              DateTime @db.Timestamptz(3)
+  /// @purpose Hash of the previous event (tamper evidence) @retention 7 years
+  prevHash        String   @map("prev_hash")
+  /// @purpose Hash of this event and the previous hash @retention 7 years
+  hash            String   @unique
+
+  @@map("events")
+  @@schema("audit")
+}
+
+model AuditCheckpoint {
+  /// @purpose Row identifier @retention 7 years
+  id          BigInt   @id @default(autoincrement())
+  /// @purpose Last event covered by the checkpoint @retention 7 years
+  lastEventId BigInt   @map("last_event_id")
+  /// @purpose Chain hash being vouched for @retention 7 years
+  hash        String
+  /// @purpose Ed25519 signature of the checkpoint (envelope, ADR-0011) @retention 7 years
+  signature   String
+  /// @purpose When the checkpoint was made @retention 7 years
+  at          DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("checkpoints")
+  @@schema("audit")
 }

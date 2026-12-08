@@ -7,7 +7,10 @@ export type CryptoErrorReason =
   | 'invalid_argument'
   | 'invalid_envelope'
   | 'unsupported_suite'
-  | 'suite_not_active';
+  | 'suite_not_active'
+  | 'key_unavailable'
+  | 'decryption_failed'
+  | 'busy';
 
 export class CryptoError extends Error {
   readonly reason: CryptoErrorReason;

@@ -14,7 +14,7 @@ umask 077
 mkdir -p "$DIR"
 
 for name in postgres_superuser_password identity_db_password portfolio_db_password \
-  integrations_db_password audit_db_password vault_dev_root_token \
+  integrations_db_password audit_db_password migrator_db_password \
   redis_identity_password redis_portfolio_password redis_integrations_password redis_healthcheck_password \
   edge_redis_gateway_password edge_redis_healthcheck_password; do
   if [ ! -s "$DIR/$name" ]; then

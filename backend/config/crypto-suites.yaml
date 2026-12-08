@@ -5,6 +5,7 @@ version: 1
 defaults:
   field-encryption: fld-aes256gcm-v1
   signature: sig-ed25519-v1
+  device-signature: sig-ecdsa-p256-v1
   keyed-hash: kh-hmacsha256-v1
   password: pw-argon2id-v1 # gitleaks:allow (suite id, not a secret)
 suites:
@@ -15,6 +16,11 @@ suites:
   - id: sig-ed25519-v1
     purpose: signature
     algorithms: [Ed25519]
+    status: active
+  # ADR-0004, ADR-0024: requests are signed by the device's Secure Enclave key, which is P-256.
+  - id: sig-ecdsa-p256-v1
+    purpose: device-signature
+    algorithms: [ECDSA P-256 with SHA-256, DER signatures]
     status: active
   - id: sig-hybrid-ed25519-mldsa65-v1
     purpose: signature
