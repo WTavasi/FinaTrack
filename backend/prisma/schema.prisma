@@ -1,0 +1,12 @@
+// FinaTrack data model.
+//
+// ADR-0012: every field MUST have a doc comment `/// @purpose <why> @retention <rule>`.
+// CI fails otherwise (backend/scripts/ci/purpose-tags.mts). Fields follow the data inventory
+// in docs/design/DESIGN.md §8.2; a field that is not in the inventory is not created.
+// ADR-0014: money is BigInt minor units plus a Char(3) ISO 4217 code, never Float or Decimal.
+//
+// Models arrive in Phase 1 (identity) and Phase 2 (portfolio). Prisma itself is added then.
+
+datasource db {
+  provider = "postgresql"
+}

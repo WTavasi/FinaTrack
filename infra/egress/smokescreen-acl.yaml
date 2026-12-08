@@ -1,0 +1,9 @@
+# GENERATED from infra/egress/allowlist.yaml by backend/scripts/ci/egress-acl.mts. Do not edit.
+# ADR-0009: deny by default. Private, loopback, link-local and metadata ranges are always refused.
+version: v1
+services: []
+default:
+  name: finatrack-default
+  project: finatrack
+  action: enforce
+  allowed_domains: []

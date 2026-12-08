@@ -1,0 +1,252 @@
+# DESIGN.md §11.2 pipeline gates. Every job here is a required status check on `main`
+# (infra/github/ruleset-main.json, ADR-0017). Do not remove or weaken a gate without a
+# superseding ADR (ADR-0001).
+#
+# Third-party actions are pinned to full commit SHAs; scanners run from images pinned by digest.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "26"
+  PNPM_VERSION: "12.8.1"
+
+jobs:
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --redact --no-banner --exit-code 1
+
+  repo-checks:
+    name: Repository checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: backend
+      - name: CI script self-tests
+        run: pnpm test:scripts
+        working-directory: backend
+      - name: Purpose tags (ADR-0012), egress allowlist ↔ transfer register (ADR-0009, ADR-0013), dependency register (ADR-0003)
+        run: pnpm check:repo
+        working-directory: backend
+      - name: ADR guard (ADR-0001)
+        id: adr
+        if: github.event_name == 'pull_request'
+        working-directory: backend
+        env:
+          # Passed through env, never interpolated into the script (no injection from PR text).
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/ci/adr-guard.mts --base "$BASE_SHA"
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Unit, integration and security tests (DESIGN.md §16)
+        run: pnpm test:ci
+      - run: pnpm build
+      - name: Dependency vulnerabilities (production)
+        run: pnpm audit --prod --audit-level moderate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: backend-coverage
+          path: backend/coverage/
+          retention-days: 14
+
+  ios:
+    name: iOS
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: SwiftLint (ADR-0007, ADR-0014, DESIGN.md §9.6)
+        run: |
+          command -v swiftlint >/dev/null || brew install swiftlint
+          swiftlint lint --strict
+      - name: Build and test (Swift Testing, XCUITest)
+        run: |
+          # Runner images change which simulators they ship, so pick any available iPhone
+          # on the newest installed iOS runtime instead of naming one.
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(p) for p in r.rsplit(".iOS-", 1)[1].split("-")])
+          for runtime in reversed(ios):
+              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          ')
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator is available on this runner."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Testing on simulator $udid"
+          xcodebuild test \
+            -project FinaTrack.xcodeproj -scheme FinaTrack \
+            -destination "id=$udid" \
+            -resultBundlePath "$RUNNER_TEMP/FinaTrack.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ios-test-results
+          path: ${{ runner.temp }}/FinaTrack.xcresult
+          retention-days: 14
+
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src \
+            semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 \
+            semgrep scan --config p/default --config .semgrep.yml --error --metrics off \
+              --exclude legacy --exclude 'backend/node_modules'
+
+  dependencies:
+    name: Dependencies (OSV)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --lockfile=backend/pnpm-lock.yaml
+
+  containers:
+    name: Containers and SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dockerfile lint (hadolint)
+        run: |
+          for f in backend/Dockerfile infra/egress/Dockerfile; do
+            docker run --rm -i hadolint/hadolint@sha256:852e4609764fec1b365d00938c39b88e985ed0cee41232a0a7650806f785965c hadolint --failure-threshold warning - < "$f"
+          done
+      - name: Configuration checks (Checkov)
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12.3150.0
+        with:
+          directory: .
+          framework: dockerfile,github_actions,secrets
+          skip_path: legacy
+          quiet: true
+      - name: Build images
+        run: |
+          ./infra/scripts/bootstrap-secrets.sh
+          docker compose build
+      - name: SBOM (CycloneDX) per image
+        run: |
+          mkdir -p sbom
+          for image in finatrack/backend:dev finatrack/egress-proxy:dev; do
+            name=$(echo "$image" | tr '/:' '__')
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a \
+              "$image" -o cyclonedx-json > "sbom/$name.cdx.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom/
+          retention-days: 90
+      - name: Image vulnerabilities (Trivy)
+        run: |
+          for image in finatrack/backend:dev finatrack/egress-proxy:dev; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress "$image"
+          done
+
+  zones:
+    name: Zones (docker compose)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start every zone
+        run: |
+          ./infra/scripts/bootstrap-secrets.sh
+          docker compose up -d --build --wait --wait-timeout 180
+      - name: Verify trust zones and egress (ADR-0008, ADR-0009, ADR-0011)
+        run: ./infra/scripts/verify-zones.sh
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down -v

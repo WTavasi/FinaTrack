@@ -1,0 +1,3 @@
+# Lets `docker compose up` work from the repository root (DESIGN.md §18, Phase 0).
+include:
+  - infra/docker-compose.yml

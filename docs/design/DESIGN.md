@@ -140,6 +140,7 @@ flowchart LR
     end
     subgraph Z1[Z1 Edge]
         GW[gateway / BFF<br>TLS, signature check,<br>rate limits, schemas]
+        ER[(edge Redis<br>nonces, counters)]
     end
     subgraph Z2[Z2 Core]
         ID[identity<br>users, MFA, devices,<br>sessions, policy engine]
@@ -162,6 +163,7 @@ flowchart LR
     EXT[Bank APIs, market data,<br>FX providers]
 
     APP -->|TLS 1.3 + device-signed requests| GW
+    GW --> ER
     GW --> ID
     GW --> PF
     PF -->|policy decisions| ID
@@ -185,7 +187,7 @@ Defined in [ADR-0008](../adr/0008-trust-zones-and-service-identity.md):
 | Zone | Contains | Inbound from | Outbound to | Compromise impact (contained) |
 | --- | --- | --- | --- | --- |
 | Z0 Client | iOS app | User | Z1 | One user's device |
-| Z1 Edge | `gateway` | Internet | Z2 | Cannot reach any database or secret |
+| Z1 Edge | `gateway`, `edge-redis` (nonces and rate-limit counters only, [ADR-0020](../adr/0020-edge-only-redis.md)) | Internet | Z2; `edge-redis` | Cannot reach any Z3 database or secret; its own Redis holds no personal data |
 | Z2 Core | `identity`, `portfolio` | Z1, each other (allowlisted) | Z3, Z5 | Limited to its own schema and keys |
 | Z2b Integration | `integrations` | Queue only | Z3 (staging), Z4 | Cannot read credentials, sessions or other schemas |
 | Z3 Data | PostgreSQL, Redis, Vault | Z2 / Z2b with per-service credentials | None | — |
@@ -221,8 +223,9 @@ rules are in [ADR-0013](../adr/0013-region-pinning-cross-border.md).
 
 ### 4.7 Local development
 
-Everything runs with Docker Compose: one network per zone (`edge`, `core`, `integration`,
-`data`, `egress`, `audit`), with `core` and `data` marked `internal`. Development uses the
+Everything runs with Docker Compose: one network per zone (`edge`, `edge-data`, `core`,
+`integration`, `data`, `egress`, `audit`). Every network except `edge` and `egress` is
+`internal`. Development uses the
 same zones, roles and proxy as production so the controls are tested from day one.
 
 ---
@@ -458,6 +461,8 @@ repeats these as `@purpose` and `@retention` tags, and CI enforces them.
 | `verification_results` | user_id, tier, checks, doc_type, doc_country, method_version, at, signature | Identity assurance | Consent | Sensitive (derived from biometric processing) | Until deletion; superseded results 30 days | checks |
 | `notification_prefs`, `push_tokens` | user_id, channel, token | Security alerts | Contract / legitimate interest | PII | Until changed or deletion | token |
 | `deletion_requests` | user_id_hash, requested_at, scheduled_for, completed_at | Prove deletion | Legal obligation | Low | 7 years | — |
+| `edge-redis` `nonce:*` | random nonce (no user data) | Replay protection (ADR-0004) | Legitimate interest (security) | None | 120 seconds | — |
+| `edge-redis` `rl:*` | keyed hash of IP address or session reference, count | Rate limiting (§9.4) | Legitimate interest (security) | Pseudonymous | The limit's window (at most 24 hours) | — (keyed hash, ADR-0020) |
 | `audit.events` | actor_pseudonym, type, result, rule_id, request_id, country, at, prev_hash, hash | Security accountability | Legal obligation / legitimate interest | Pseudonymous | 7 years | — |
 
 ### 8.3 Deletion
@@ -498,12 +503,15 @@ From [ADR-0012](../adr/0012-data-minimisation-retention-deletion.md):
 
 From [ADR-0010](../adr/0010-fail-closed-error-model.md): guards deny on any error, external
 failures mark data stale instead of writing partial data, and every error response has the
-same safe shape with a code from the catalogue (`docs/design/error-codes.md`, created in
-Phase 1) and a random request id.
+same safe shape with a code from the catalogue ([`error-codes.md`](error-codes.md)) and a
+random request id.
 
 ### 9.4 Rate limiting
 
-Enforced at the gateway with Redis counters. Initial limits:
+Per-IP, per-session and per-user limits are enforced at the gateway with counters in its own
+`edge-redis` ([ADR-0020](../adr/0020-edge-only-redis.md)). Limits per account identifier
+(sign-in failures, recovery) are enforced by `identity`, which knows the account. Initial
+limits:
 
 | Endpoint group | Limit |
 | --- | --- |
@@ -515,8 +523,9 @@ Enforced at the gateway with Redis counters. Initial limits:
 | Statement import | 10 per day per user |
 | General API | 300 per minute per session |
 
-If the rate-limit store is unavailable, sign-in and step-up endpoints **deny** (fail closed);
-read-only endpoints continue with a conservative in-memory limit.
+If `edge-redis` is unavailable, **every signed request and every sign-in is denied** with 503
+(fail closed): without it, nonces cannot be checked (ADR-0004, ADR-0020). If the Z3 Redis is
+unavailable, `identity` denies sign-in, step-up and recovery.
 
 ### 9.5 Web admin console (later)
 
@@ -645,13 +654,18 @@ Tier 1 never unlocks money movement, because a compromised device can fake it.
   src/security/crypto/    Crypto layer (ADR-0007)
   src/security/policy/    Policy engine (§6)
   src/common/             Errors, validation, logging, money
+  config/                 Crypto suites (ADR-0007)
   prisma/                 Schema with @purpose/@retention tags, migrations
+  scripts/ci/             Repository checks run by CI (ADR guard, purpose tags, registers)
   test/                   Unit, integration and security tests
 /infra/
   docker-compose.yml      Zones as networks (ADR-0008)
-  egress/allowlist.yaml   (ADR-0009)
+  egress/allowlist.yaml   (ADR-0009), and the Smokescreen ACL generated from it
+  postgres/, redis/       Per-service roles and ACL users
   vault/                  Development Vault configuration
   github/                 Exported branch protection settings (ADR-0017)
+  scripts/                Development secrets and the zone verification script
+compose.yaml              Includes infra/docker-compose.yml so `docker compose up` works from the root
 /docs/
   design/                 This document, error codes
   adr/                    Decisions
@@ -681,9 +695,11 @@ AGENTS.md                 Rules for coding assistants
 ### 11.3 Separation of duties
 
 Solo developer, so compensating controls apply
-([ADR-0017](../adr/0017-solo-developer-separation-of-duties.md)): protected `main`, pull
-requests only, all gates required, 24-hour wait on security-sensitive changes, signed
+([ADR-0017](../adr/0017-solo-developer-separation-of-duties.md), amended by
+[ADR-0021](../adr/0021-no-merge-wait-ssh-signed-commits.md)): protected `main`, pull requests
+only, all gates required, a self-review checklist on security-sensitive changes, SSH-signed
 commits, CI-only deployment with manual approval, `CODEOWNERS` ready for a second reviewer.
+There is no waiting period before merging.
 
 ### 11.4 Dependency register
 
@@ -1039,6 +1055,7 @@ STRIDE is applied at each trust boundary at system level here, and again per fea
 | Risk | Why it remains | Treatment |
 | --- | --- | --- |
 | No independent human reviewer | Solo developer | Compensating controls (ADR-0017); add reviewer when possible |
+| No cooling-off before security changes merge | Removed to keep one developer moving (ADR-0021) | Required checks, self-review checklist, signed commits; required reviews when a second person joins |
 | Tier 1 identity can be faked on a compromised device | Client-side checks are inherently forgeable | Tier 1 never unlocks money movement |
 | No App Attest or passkeys until paid account | Free Apple account | Actions requiring attestation stay disabled (ADR-0018) |
 | Provider API outages and format changes | Outside our control | Stale marking; versioned parsers; monitoring |
@@ -1121,6 +1138,7 @@ Every feature is delivered with:
 | 7 | Hosting provider and region | After Phase 6 |
 | 8 | Legal review of DPIA, privacy notice, transfer register and registration | Before real users |
 | 9 | Synthetic M-Pesa statement fixtures for parser tests | Phase 3 |
+| 10 | Port restriction at the egress proxy: Smokescreen allowlists hostnames only, so "HTTPS (443) only" rests on `SafeHttpClient` | Before the first egress allowlist entry |
 
 ---
 

@@ -1,0 +1,12 @@
+# ADR-0009: the only external hosts FinaTrack may call. HTTPS (443) only.
+# Every entry names the connector that needs it and why. Adding one is a security-sensitive
+# change (ADR-0017) and must also update docs/compliance/transfer-register.md (ADR-0013).
+# infra/egress/smokescreen-acl.yaml is generated from this file:
+#   cd backend && node scripts/ci/egress-acl.ts --write
+version: 1
+hosts: []
+# Example:
+#  - host: sandbox.jengahq.io
+#    connector: jenga-sandbox
+#    reason: Read-only account and transaction data from the Equity Jenga sandbox
+#    transferRegisterId: equity-jenga

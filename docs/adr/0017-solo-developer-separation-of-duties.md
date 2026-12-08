@@ -1,6 +1,6 @@
 # 0017. Compensating controls for separation of duties with one developer
 
-- Status: accepted
+- Status: accepted; the waiting period and signing method are amended by [ADR-0021](0021-no-merge-wait-ssh-signed-commits.md)
 - Date: 2026-12-08
 - Deciders: Wyclef Tavasi
 - Design document sections: §11.3

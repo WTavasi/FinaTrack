@@ -20,7 +20,7 @@ records explain **why** it works that way.
 | [0005](0005-telecom-independent-mfa.md) | Telecom-independent MFA: passkeys and TOTP, never SMS | Accepted |
 | [0006](0006-password-hashing-argon2id.md) | Argon2id password hashing with dummy-hash verification | Accepted |
 | [0007](0007-crypto-agility-layer.md) | One crypto abstraction layer, configurable suites, PQC path | Accepted |
-| [0008](0008-trust-zones-and-service-identity.md) | Trust zones and authenticated service-to-service calls | Accepted |
+| [0008](0008-trust-zones-and-service-identity.md) | Trust zones and authenticated service-to-service calls | Accepted (Z1 row amended by 0020) |
 | [0009](0009-egress-allowlist-ssrf.md) | All outbound calls through an allowlisted egress proxy | Accepted |
 | [0010](0010-fail-closed-error-model.md) | Fail closed, with a single safe error shape | Accepted |
 | [0011](0011-tamper-evident-audit-log.md) | Hash-chained, signed audit log without personal data | Accepted |
@@ -29,9 +29,11 @@ records explain **why** it works that way.
 | [0014](0014-money-representation-and-fx.md) | Money as integer minor units with ISO 4217 codes; explicit FX | Accepted |
 | [0015](0015-identity-verification-tiers.md) | Identity verification in tiers, with on-device document checks | Accepted |
 | [0016](0016-statement-import-on-device.md) | Statements are parsed on the device and never uploaded | Accepted |
-| [0017](0017-solo-developer-separation-of-duties.md) | Compensating controls for separation of duties with one developer | Accepted |
+| [0017](0017-solo-developer-separation-of-duties.md) | Compensating controls for separation of duties with one developer | Accepted (wait and signing amended by 0021) |
 | [0018](0018-apple-capabilities-feature-flags.md) | Paid Apple capabilities behind feature flags until enrolment | Accepted |
 | [0019](0019-ai-policy-gateway.md) | Any AI assistant sits behind a deterministic Policy Gateway | Proposed (deferred) |
+| [0020](0020-edge-only-redis.md) | A separate, edge-only Redis for gateway rate limits and request nonces | Accepted (amends 0008) |
+| [0021](0021-no-merge-wait-ssh-signed-commits.md) | No waiting period before merging; commits signed with SSH | Accepted (amends 0017) |
 
 ## Writing a new ADR
 

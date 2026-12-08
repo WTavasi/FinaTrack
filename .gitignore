@@ -1,0 +1,23 @@
+# Local coding-assistant files: kept on this machine, never committed
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.md
+**/CLAUDE.local.md
+.mcp.json
+
+# Local development secrets (infra/scripts/bootstrap-secrets.sh)
+infra/.secrets/
+.env
+.env.*
+
+# Xcode user state (also covers legacy/uikit)
+xcuserdata/
+DerivedData/
+*.xcresult
+
+# Node
+node_modules/
+
+# macOS
+.DS_Store

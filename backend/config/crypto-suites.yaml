@@ -1,0 +1,38 @@
+# ADR-0007: cryptographic suites are configuration, not code.
+# Changing a default is a security-sensitive change (ADR-0017: self-review checklist).
+# "planned" suites are recognised in envelopes but cannot encrypt or sign new data.
+version: 1
+defaults:
+  field-encryption: fld-aes256gcm-v1
+  signature: sig-ed25519-v1
+  keyed-hash: kh-hmacsha256-v1
+  password: pw-argon2id-v1 # gitleaks:allow (suite id, not a secret)
+suites:
+  - id: fld-aes256gcm-v1
+    purpose: field-encryption
+    algorithms: [AES-256-GCM, Vault Transit key wrapping]
+    status: active
+  - id: sig-ed25519-v1
+    purpose: signature
+    algorithms: [Ed25519]
+    status: active
+  - id: sig-hybrid-ed25519-mldsa65-v1
+    purpose: signature
+    algorithms: [Ed25519, ML-DSA-65 (FIPS 204)]
+    status: planned
+  - id: sig-slhdsa-v1
+    purpose: archive-signature
+    algorithms: [SLH-DSA (FIPS 205)]
+    status: planned
+  - id: kem-x25519-mlkem768-v1
+    purpose: key-exchange
+    algorithms: [X25519, ML-KEM-768 (FIPS 203)]
+    status: planned
+  - id: kh-hmacsha256-v1
+    purpose: keyed-hash
+    algorithms: [HMAC-SHA-256]
+    status: active
+  - id: pw-argon2id-v1
+    purpose: password
+    algorithms: [Argon2id m=64MiB t=3 p=1]
+    status: active

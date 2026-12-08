@@ -1,0 +1,24 @@
+#!/bin/sh
+# DESIGN.md §11.2 "Before commit": secret scan, formatting, lint.
+# Enable once per clone:  git config core.hooksPath .githooks
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed (brew install gitleaks). Refusing to commit unscanned." >&2
+  exit 1
+fi
+gitleaks git --pre-commit --staged --redact --no-banner
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+
+if echo "$staged" | grep -q '^backend/'; then
+  (cd backend && pnpm lint && pnpm typecheck)
+fi
+
+if echo "$staged" | grep -q '^ios/.*\.swift$'; then
+  if command -v swiftlint >/dev/null 2>&1; then
+    (cd ios && swiftlint lint --strict --quiet)
+  else
+    echo "pre-commit: swiftlint not installed (brew install swiftlint); CI will still run it." >&2
+  fi
+fi
