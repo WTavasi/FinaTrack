@@ -57,6 +57,7 @@ export class MemoryKeyProvider implements KeyProvider {
   }
 
   shred(owner: string): Promise<void> {
+    if (this.failing) return Promise.reject(new CryptoError('key_unavailable'));
     this.keys.delete(owner);
     return Promise.resolve();
   }

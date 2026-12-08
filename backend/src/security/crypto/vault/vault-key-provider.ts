@@ -92,10 +92,17 @@ export class VaultKeyProvider implements KeyProvider {
     return Buffer.from(str(result?.plaintext), 'base64');
   }
 
+  /**
+   * Safe to repeat: a retry after a partial shred finishes the job. The Transit key goes first,
+   * since without it the wrapped data key can never be unwrapped. Vault refuses to delete a
+   * Transit key that does not exist, so its existence is checked first (metadata only).
+   */
   async shred(owner: Owner): Promise<void> {
     this.cache.delete(owner);
+    if ((await this.vault.request('GET', `transit/keys/owner-${owner}`)) !== null) {
+      await this.vault.request('DELETE', `transit/keys/owner-${owner}`);
+    }
     await this.vault.request('DELETE', `kv/metadata/finatrack/deks/${owner}`);
-    await this.vault.request('DELETE', `transit/keys/owner-${owner}`);
   }
 
   private async readWrapped(owner: Owner): Promise<string | null> {

@@ -71,8 +71,12 @@ class FakeVault {
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     if ((m = /^transit\/keys\/(owner-[^/]+)$/.exec(path))) {
-      if (method === 'DELETE') this.transitKeys.delete(m[1] ?? '');
-      else this.transitKeys.set(m[1] ?? '', randomBytes(32));
+      const name = m[1] ?? '';
+      // Like Vault: GET and DELETE of a missing key are 404 and 400.
+      if (method === 'GET') return this.transitKeys.has(name) ? json(200, { data: { name } }) : json(404, {});
+      if (method === 'DELETE') {
+        if (!this.transitKeys.delete(name)) return json(400, { errors: ['could not delete key; not found'] });
+      } else this.transitKeys.set(name, randomBytes(32));
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     if (/^transit\/keys\/owner-[^/]+\/config$/.test(path)) return Promise.resolve(new Response(null, { status: 204 }));
@@ -153,6 +157,16 @@ describe('VaultKeyProvider (ADR-0024)', () => {
     expect(vault.kv.has(USER)).toBe(false);
     useProvider();
     await expect(decryptField(envelope, ctx)).rejects.toMatchObject({ reason: 'key_unavailable' });
+  });
+
+  it('can shred again after a partial shred, and shreds an owner that never had a key', async () => {
+    useProvider();
+    await encryptField('half', ctx);
+    vault.transitKeys.delete(`owner-${USER}`); // the first attempt stopped after the Transit key
+    await shredKey(USER);
+    expect(vault.kv.has(USER)).toBe(false);
+    await shredKey(USER);
+    await shredKey('5f0c3d2e-1a2b-4c3d-8e4f-5a6b7c8d9e0f');
   });
 
   it('uses the key another process created first (check-and-set race)', async () => {
