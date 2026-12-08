@@ -77,10 +77,42 @@ final class GatewayStub: URLProtocol {
             respond(502, Data("<html>bad gateway</html>".utf8))
         case "/v1/empty-ok":
             respond(204, Data())
+        case "/v1/step-up", "/v1/security", "/v1/recovery-codes", "/v1/devices/remove":
+            securityRoute(url.path)
         default:
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
         }
     }
+
+    /// Step-up and Security Centre routes. The session token picks the answer:
+    /// `fresh-token` is a session the server accepts, anything else has ended.
+    private func securityRoute(_ path: String) {
+        guard request.value(forHTTPHeaderField: "authorization") == "Bearer \(Self.freshToken)" else {
+            return respond(401, Data(#"{"error":{"code":"unauthenticated"}}"#.utf8))
+        }
+        switch path {
+        case "/v1/step-up":
+            respond(201, Data(#"{"sessionToken":"\#(Self.rotatedToken)","expiresAt":"2026-12-30T10:00:00.000Z"}"#.utf8))
+        case "/v1/security":
+            respond(200, Data(Self.overviewJSON.utf8))
+        case "/v1/recovery-codes":
+            respond(403, Data(#"{"error":{"code":"step_up_required"}}"#.utf8))
+        default:
+            respond(403, Data(#"{"error":{"code":"cooling_off"}}"#.utf8))
+        }
+    }
+
+    static let freshToken = "fresh-token"
+    static let rotatedToken = "rotated-token"
+    /// This device is in cooling-off; the other one is older and settled.
+    static let overviewJSON = #"""
+    {"devices":[
+      {"id":"11111111-1111-4111-8111-111111111111","name":"Old phone","addedAt":"2026-11-01T08:00:00.000Z",
+       "lastSeenAt":"2026-12-07T08:00:00Z","current":false,"coolingOffUntil":null},
+      {"id":"22222222-2222-4222-8222-222222222222","name":"New phone","addedAt":"2026-12-08T07:00:00.000Z",
+       "lastSeenAt":"2026-12-08T07:00:00.000Z","current":true,"coolingOffUntil":"2099-12-09T07:00:00.000Z"}
+    ],"recoveryCodesRemaining":9}
+    """#
 
     private func respond(_ status: Int, _ data: Data) {
         guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)

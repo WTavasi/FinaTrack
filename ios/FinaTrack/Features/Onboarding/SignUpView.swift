@@ -226,20 +226,7 @@ private struct RecoveryCodesStep: View {
             Keep them somewhere safe, away from this phone. They won't be shown again.
             """
         )
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            ForEach(flow.recoveryCodes, id: \.self) { code in
-                Text(code).font(.body.monospaced())
-            }
-        }
-        .padding(Spacing.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.tile))
-        .privacySensitive()
-        .accessibilityIdentifier("recovery-codes")
-        Button("Copy codes", systemImage: "doc.on.doc") {
-            SensitiveClipboard.copy(flow.recoveryCodes.joined(separator: "\n"))
-        }
-        .buttonStyle(.bordered)
+        RecoveryCodesCard(codes: flow.recoveryCodes)
         Toggle("I've saved my recovery codes", isOn: $saved)
             .accessibilityIdentifier("recovery-saved")
         PrimaryButton(title: "Continue", isEnabled: saved) { flow.finish() }

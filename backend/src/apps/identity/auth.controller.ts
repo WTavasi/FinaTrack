@@ -91,6 +91,31 @@ export class AuthController {
     await this.auth.signOut(userId(req), sessionToken(token));
   }
 
+  @Post('step-up')
+  @ServiceCall('gateway', 'auth.step-up')
+  stepUp(@Req() req: Request, @Body() body: unknown, @Headers('x-session-token') token: unknown): Promise<contract.SignedIn> {
+    return this.auth.stepUp(userId(req), sessionToken(token), parse(contract.stepUp, body).totpCode);
+  }
+
+  @Get('security')
+  @ServiceCall('gateway', 'security.read')
+  security(@Req() req: Request, @Headers('x-session-token') token: unknown): Promise<contract.SecurityOverview> {
+    return this.auth.security(userId(req), sessionToken(token));
+  }
+
+  @Post('devices/remove')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'devices.remove')
+  async removeDevice(@Req() req: Request, @Body() body: unknown, @Headers('x-session-token') token: unknown): Promise<void> {
+    await this.auth.removeDevice(userId(req), sessionToken(token), parse(contract.removeDevice, body).deviceId);
+  }
+
+  @Post('recovery-codes')
+  @ServiceCall('gateway', 'recovery-codes.regenerate')
+  recoveryCodes(@Req() req: Request, @Headers('x-session-token') token: unknown): Promise<contract.RecoveryCodes> {
+    return this.auth.newRecoveryCodes(userId(req), sessionToken(token));
+  }
+
   @Get('me')
   @ServiceCall('gateway', 'profile.read')
   me(@Req() req: Request): Promise<contract.Profile> {

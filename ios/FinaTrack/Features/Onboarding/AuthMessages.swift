@@ -13,6 +13,12 @@ nonisolated enum AuthMessages {
             return String(localized: "Can't reach FinaTrack right now. Try again in a moment.")
         case .server("rate_limited"):
             return String(localized: "Too many attempts. Wait a minute, then try again.")
+        case .server("step_up_required"):
+            return String(localized: "Confirm it's you to continue.")
+        case .server("cooling_off"):
+            return String(localized: "This device was added less than 24 hours ago. You can do this once 24 hours have passed.")
+        case .server("not_found"):
+            return String(localized: "That device is no longer on your account.")
         case .server("password_not_allowed"):
             return String(localized: "Choose a different password: use 12 or more characters, and avoid common passwords.")
         case .server("unauthenticated"), .server("validation_failed"):

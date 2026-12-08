@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// End-to-end check of sign-up and sign-in through the running stack (DESIGN.md §5, ADR-0004,
+// End-to-end check of sign-up, sign-in, step-up and devices through the running stack (DESIGN.md §5, ADR-0004,
 // ADR-0026). Plays the iOS app: a P-256 device key signs every request. Reads the email code
 // from Mailpit. Synthetic data only; talks to 127.0.0.1 only. Exits non-zero on any failure.
 //
@@ -55,6 +55,26 @@ function totp(secret, offsetSteps = 0) {
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1e6).padStart(6, '0');
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const currentStep = () => Math.floor(Date.now() / 30000);
+let lastStep = -1;
+
+/** A code for a step not used yet (codes are single-use); waits for the next step if needed. */
+async function freshTotp(secret) {
+  for (;;) {
+    for (const offset of [0, 1]) {
+      if (currentStep() + offset > lastStep) {
+        lastStep = currentStep() + offset;
+        return totp(secret, offset);
+      }
+    }
+    await sleep(30000 - (Date.now() % 30000) + 500);
+  }
+}
+
+/** A code no step the server accepts (±1) would match. */
+const wrongTotp = (secret) => ['000000', '111111', '222222', '333333'].find((c) => ![-1, 0, 1].some((o) => totp(secret, o) === c));
+
 async function mailFor(address, subject) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const list = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`)).json();
@@ -96,9 +116,10 @@ expect(r.status === 204, 'a strong password is accepted');
 r = await call(device, 'POST', '/v1/signup/totp', { signupId });
 const secret = r.body?.secret;
 expect(r.status === 201 && /^[A-Z2-7]{32}$/.test(secret ?? '') && r.body?.uri?.startsWith('otpauth://totp/'), 'authenticator secret and QR URI');
-r = await call(device, 'POST', '/v1/signup/complete', { signupId, totpCode: totp(secret), deviceName: 'Test iPhone' });
+r = await call(device, 'POST', '/v1/signup/complete', { signupId, totpCode: await freshTotp(secret), deviceName: 'Test iPhone' });
 expect(r.status === 201 && r.body?.recoveryCodes?.length === 10, 'sign-up completes with 10 recovery codes');
 let token = r.body?.sessionToken;
+const signupCodes = r.body?.recoveryCodes ?? [];
 
 console.log('Sessions (ADR-0004)');
 r = await call(device, 'GET', '/v1/me', undefined, { token });
@@ -113,23 +134,85 @@ expect(r.status === 401, 'a stolen token is useless without the device key');
 // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
 r = await fetch(`${GATEWAY}/v1/me`, { headers: { authorization: `Bearer ${token}` } });
 expect(r.status === 401, 'an unsigned request is refused');
+
+console.log('Step-up (§5.4)');
+r = await call(device, 'POST', '/v1/step-up', { totpCode: wrongTotp(secret) }, { token });
+expect(r.status === 400 && r.body?.error?.code === 'validation_failed', 'a wrong authenticator code is refused');
+const stepCode = await freshTotp(secret);
+r = await call(device, 'POST', '/v1/step-up', { totpCode: stepCode }, { token });
+const steppedUp = r.body?.sessionToken;
+expect(r.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(steppedUp ?? '') && steppedUp !== token, 'step-up issues a new session token');
+r = await call(device, 'GET', '/v1/me', undefined, { token });
+expect(r.status === 401, 'the token from before step-up stops working');
+token = steppedUp;
+r = await call(device, 'GET', '/v1/me', undefined, { token });
+expect(r.status === 200, 'the new token works');
+r = await call(device, 'POST', '/v1/step-up', { totpCode: stepCode }, { token });
+expect(r.status === 400, 'an authenticator code cannot be used twice');
+
+console.log('Security Centre and devices (§6.2, §14.8)');
+r = await call(device, 'GET', '/v1/security', undefined, { token });
+const firstDevice = r.body?.devices?.[0];
+expect(
+  r.status === 200 && r.body?.devices?.length === 1 && firstDevice?.current === true && firstDevice?.name === 'Test iPhone' && firstDevice?.coolingOffUntil === null,
+  'the sign-up device is listed, current and not in cooling-off',
+);
+expect(r.body?.recoveryCodesRemaining === 10, '10 recovery codes remain');
+r = await call(device, 'POST', '/v1/recovery-codes', undefined, { token });
+expect(r.status === 201 && r.body?.recoveryCodes?.length === 10 && !r.body.recoveryCodes.some((c) => signupCodes.includes(c)), 'new recovery codes replace the old ones');
+expect(Boolean(await mailFor(email, 'New FinaTrack recovery codes')), 'the owner is emailed about new recovery codes');
+
+const phone = newDevice();
+r = await call(phone, 'POST', '/v1/sign-in', { email, password, totpCode: await freshTotp(secret), deviceName: 'Second iPhone' });
+const phoneToken = r.body?.sessionToken;
+expect(r.status === 201 && Boolean(phoneToken), 'a second device signs in');
+expect(Boolean(await mailFor(email, 'New device signed in to FinaTrack')), 'the owner is emailed about the new device');
+r = await call(phone, 'GET', '/v1/security', undefined, { token: phoneToken });
+const phoneEntry = r.body?.devices?.find((d) => d.current);
+expect(r.status === 200 && r.body?.devices?.length === 2 && phoneEntry?.coolingOffUntil !== null && Date.parse(phoneEntry?.coolingOffUntil) > Date.now() + 23 * 3600_000, 'the new device is in 24-hour cooling-off');
+r = await call(phone, 'POST', '/v1/recovery-codes', undefined, { token: phoneToken });
+expect(r.status === 403 && r.body?.error?.code === 'cooling_off', 'a device in cooling-off cannot get new recovery codes');
+r = await call(phone, 'POST', '/v1/devices/remove', { deviceId: firstDevice?.id }, { token: phoneToken });
+expect(r.status === 403 && r.body?.error?.code === 'cooling_off', 'a device in cooling-off cannot remove an older device');
+r = await call(device, 'POST', '/v1/devices/remove', { deviceId: randomUUID() }, { token });
+expect(r.status === 404 && r.body?.error?.code === 'not_found', 'a device that is not yours is not found');
+r = await call(device, 'POST', '/v1/devices/remove', { deviceId: "1' OR '1'='1" }, { token });
+expect(r.status === 400, 'a malformed device id is refused');
+r = await call(device, 'POST', '/v1/devices/remove', { deviceId: phoneEntry?.id }, { token });
+expect(r.status === 204, 'an older device removes the new one');
+r = await call(phone, 'GET', '/v1/me', undefined, { token: phoneToken });
+expect(r.status === 401, 'the removed device is signed out');
+expect(Boolean(await mailFor(email, 'A device was removed from your FinaTrack account')), 'the owner is emailed about the removal');
+
+const tablet = newDevice();
+r = await call(tablet, 'POST', '/v1/sign-in', { email, password, totpCode: await freshTotp(secret), deviceName: 'Test iPad' });
+const tabletToken = r.body?.sessionToken;
+r = await call(tablet, 'GET', '/v1/security', undefined, { token: tabletToken });
+const tabletId = r.body?.devices?.find((d) => d.current)?.id;
+r = await call(tablet, 'POST', '/v1/devices/remove', { deviceId: tabletId }, { token: tabletToken });
+expect(r.status === 204, 'a device in cooling-off can remove itself');
+r = await call(tablet, 'GET', '/v1/me', undefined, { token: tabletToken });
+expect(r.status === 401, 'and is signed out');
+
+console.log('Sign-out (§5.6)');
 r = await call(device, 'POST', '/v1/sign-out', undefined, { token });
 expect(r.status === 204, 'sign-out');
 r = await call(device, 'GET', '/v1/me', undefined, { token });
 expect(r.status === 401, 'the session no longer works after sign-out');
+r = await call(device, 'POST', '/v1/sign-in', { email, password, totpCode: totp(secret), deviceName: 'Test iPhone' });
+expect(r.status === 401, 'a signed-out device key cannot sign in again');
 
 console.log('Sign-in (§5.7)');
-const wait = Math.max(0, 30000 - (Date.now() % 30000)) + 500; // next TOTP step: codes are single-use
-await new Promise((resolve) => setTimeout(resolve, wait));
-r = await call(device, 'POST', '/v1/sign-in', { email, password: `${password}x`, totpCode: totp(secret), deviceName: 'Test iPhone' });
+const laptop = newDevice();
+r = await call(laptop, 'POST', '/v1/sign-in', { email, password: `${password}x`, totpCode: totp(secret), deviceName: 'Test iPhone' });
 const wrongPassword = r.body?.error;
 expect(r.status === 401, 'a wrong password is refused');
-r = await call(device, 'POST', '/v1/sign-in', { email: `nobody-${randomUUID()}@example.com`, password, totpCode: totp(secret), deviceName: 'Test iPhone' });
+r = await call(laptop, 'POST', '/v1/sign-in', { email: `nobody-${randomUUID()}@example.com`, password, totpCode: totp(secret), deviceName: 'Test iPhone' });
 expect(r.status === 401 && r.body?.error?.code === wrongPassword?.code && r.body?.error?.message === wrongPassword?.message, 'an unknown email gets the identical error');
-r = await call(device, 'POST', '/v1/sign-in', { email, password, totpCode: totp(secret), deviceName: 'Test iPhone' });
-expect(r.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(r.body?.sessionToken ?? ''), 'sign-in with password and authenticator code');
+r = await call(laptop, 'POST', '/v1/sign-in', { email, password, totpCode: await freshTotp(secret), deviceName: 'Test iPhone' });
+expect(r.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(r.body?.sessionToken ?? ''), 'sign-in on a new device with password and authenticator code');
 token = r.body?.sessionToken;
-r = await call(device, 'GET', '/v1/me', undefined, { token });
+r = await call(laptop, 'GET', '/v1/me', undefined, { token });
 expect(r.status === 200, 'the new session works');
 
 const again = await call(newDevice(), 'POST', '/v1/signup/start', profile);

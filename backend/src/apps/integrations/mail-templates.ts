@@ -24,13 +24,25 @@ export function render(message: MailMessage): RenderedMail {
       return {
         to: message.to,
         subject: 'New device signed in to FinaTrack',
-        text: `Hi ${message.name},\n\n"${message.deviceName}" just signed in to your account. If this was not you, remove it from Security in the app on another device and change your password.\n— FinaTrack`,
+        text: `Hi ${message.name},\n\n"${message.deviceName}" just signed in to your account. For the next 24 hours it cannot change your security settings. If this was not you, remove it from Security in the app on another device and change your password.\n— FinaTrack`,
       };
     case 'sign-in-locked':
       return {
         to: message.to,
         subject: 'Sign-in paused on your FinaTrack account',
         text: `Hi ${message.name},\n\nThere were several failed attempts to sign in to your account, so sign-in is paused for 15 minutes. If this was not you, your account is still safe: the attempts did not get in.\n— FinaTrack`,
+      };
+    case 'device-removed':
+      return {
+        to: message.to,
+        subject: 'A device was removed from your FinaTrack account',
+        text: `Hi ${message.name},\n\n"${message.deviceName}" was removed from your account and signed out. If this was not you, change your password and check Security in the app.\n— FinaTrack`,
+      };
+    case 'recovery-codes-changed':
+      return {
+        to: message.to,
+        subject: 'New FinaTrack recovery codes',
+        text: `Hi ${message.name},\n\nNew recovery codes were created for your account and the old ones no longer work. If this was not you, change your password and check Security in the app.\n— FinaTrack`,
       };
   }
 }

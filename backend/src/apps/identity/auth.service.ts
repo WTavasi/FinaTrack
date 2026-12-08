@@ -1,6 +1,9 @@
 import type {
+  DeviceSummary,
   Profile,
+  RecoveryCodes,
   ResolvedSession,
+  SecurityOverview,
   SignedIn,
   SignIn,
   SignupCompleted,
@@ -44,6 +47,10 @@ const RECOVERY_CODES = 10;
 const SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000;
 const LAST_USED_GRANULARITY_MS = 60 * 1000;
+// DESIGN.md §5.4 and §9.4.
+const STEP_UP_FRESH_MS = 5 * 60 * 1000;
+const COOLING_OFF_MS = 24 * 60 * 60 * 1000;
+const MAX_STEP_UP_FAILURES = 5;
 
 type Stage = 'email' | 'password' | 'totp' | 'confirm';
 
@@ -58,7 +65,13 @@ interface SignupState {
 
 const signupKey = (id: string) => `identity:signup:${id}`;
 const failuresKey = (emailLookup: string) => `identity:sign-in-failures:${emailLookup}`;
+const stepUpFailuresKey = (tokenHash: string) => `identity:step-up-failures:${tokenHash}`;
 const field = (table: string, column: string, ownerId: string) => ({ table, column, ownerId });
+/** A conditional update that records `step` only if it is newer than the last used one. */
+const unusedStep = (userId: string, step: number) => ({
+  where: { userId, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: BigInt(step) } }] },
+  data: { lastUsedStep: BigInt(step) },
+});
 
 export class AuthService {
   constructor(
@@ -223,8 +236,11 @@ export class AuthService {
     const step = active && passwordOk && !locked ? await this.checkTotp(active.id, input.totpCode) : null;
     const device = active && step !== null ? await this.db.device.findUnique({ where: { publicKey: deviceKey } }) : null;
     const deviceOk = device === null || (device.userId === active?.id && device.revokedAt === null);
+    // Claim the code before anything else happens: of two sign-ins racing with one code, only
+    // one gets past here (ADR-0005: TOTP codes are single-use).
+    const claimed = active && step !== null && deviceOk ? await this.claimTotpStep(active.id, step) : false;
 
-    if (!active || step === null || !deviceOk) {
+    if (!active || step === null || !deviceOk || !claimed) {
       await this.recordSignInFailure(key, failures, active, input.email);
       throw new AppError('unauthenticated', locked ? 'sign_in_locked' : 'sign_in_failed');
     }
@@ -240,13 +256,14 @@ export class AuthService {
           userId: active.id,
           publicKey: deviceKey,
           name: JSON.stringify(await encryptField(input.deviceName, field('devices', 'name', active.id))),
+          // §5.4: every device that joins an existing account starts in cooling-off.
+          coolingOffUntil: new Date(Date.now() + COOLING_OFF_MS),
         },
       });
       const name = await decryptField(JSON.parse(active.preferredName) as never, field('users', 'preferred_name', active.id));
       await this.mail.send({ template: 'new-device', to: input.email, name, deviceName: input.deviceName });
     }
     await this.db.$transaction([
-      this.db.totpFactor.update({ where: { userId: active.id }, data: { lastUsedStep: BigInt(step) } }),
       this.db.device.update({ where: { id: deviceId }, data: { lastSeenAt: new Date() } }),
       this.db.session.create({ data: { ...session.row, userId: active.id, deviceId } }),
     ]);
@@ -278,15 +295,125 @@ export class AuthService {
       throw new AppError('unauthenticated', 'session_device_or_user_invalid');
     }
     if (now - session.lastUsedAt.getTime() > LAST_USED_GRANULARITY_MS) {
-      await this.db.session.update({ where: { tokenHash }, data: { lastUsedAt: new Date(now) } });
+      // The device list's "last active" follows the session, at the same one-minute granularity.
+      await this.db.$transaction([
+        this.db.session.update({ where: { tokenHash }, data: { lastUsedAt: new Date(now) } }),
+        this.db.device.update({ where: { id: session.deviceId }, data: { lastSeenAt: new Date(now) } }),
+      ]);
     }
     return { userId: session.userId, deviceId: session.deviceId, devicePublicKey: device.publicKey };
   }
 
+  /** Signing out removes the device too: its key can never sign in again (§5.6). */
   async signOut(userId: string, token: string): Promise<void> {
     const tokenHash = await keyedHash(token, 'session-token');
-    await this.db.session.updateMany({ where: { tokenHash, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    const session = await this.db.session.findFirst({ where: { tokenHash, userId }, select: { deviceId: true } });
+    if (session) await this.revokeDevice(userId, session.deviceId);
     await this.audit.record('auth.sign_out', 'success', userId);
+  }
+
+  // ------------------------------------------------------------------ step-up and Security Centre
+
+  /**
+   * §5.4: a TOTP check makes the session fresh for 5 minutes. The session token rotates
+   * (ADR-0004): the old one is revoked and a new one with the same absolute expiry is issued.
+   * At most 5 wrong codes per 15 minutes per session (§9.4).
+   */
+  async stepUp(userId: string, token: string, totpCode: string): Promise<SignedIn> {
+    const session = await this.currentSession(userId, token);
+    const key = stepUpFailuresKey(session.tokenHash);
+    const failures = Number((await redisCall(() => this.redis.get(key))) ?? 0);
+    if (failures >= MAX_STEP_UP_FAILURES) {
+      await this.audit.record('auth.step_up', 'denied', userId);
+      throw new AppError('rate_limited', 'step_up_limit');
+    }
+    const step = await this.checkTotp(userId, totpCode);
+    if (step === null) {
+      await redisCall(async () => {
+        await this.redis.incr(key);
+        await this.redis.expire(key, FAILURE_WINDOW_S, 'NX');
+      });
+      await this.audit.record('auth.step_up', 'failure', userId);
+      throw new AppError('validation_failed', 'step_up_wrong');
+    }
+
+    const next = await this.newSession();
+    const now = new Date();
+    await this.db.$transaction(async (tx) => {
+      // Both updates are conditional, so two requests racing with one code or one token
+      // cannot both succeed.
+      const used = await tx.totpFactor.updateMany(unusedStep(userId, step));
+      const revoked = await tx.session.updateMany({
+        where: { tokenHash: session.tokenHash, userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      if (used.count !== 1 || revoked.count !== 1) throw new AppError('validation_failed', 'step_up_race');
+      await tx.session.create({
+        data: { ...next.row, userId, deviceId: session.deviceId, expiresAt: session.expiresAt },
+      });
+    });
+    await redisCall(() => this.redis.del(key));
+    await this.audit.record('auth.step_up', 'success', userId);
+    return { sessionToken: next.token, expiresAt: session.expiresAt.toISOString() };
+  }
+
+  /** §14.8: the signed-in user's own devices and how many recovery codes are left. */
+  async security(userId: string, token: string): Promise<SecurityOverview> {
+    const session = await this.currentSession(userId, token);
+    const [devices, recoveryCodesRemaining] = await Promise.all([
+      this.db.device.findMany({ where: { userId, revokedAt: null }, orderBy: { createdAt: 'asc' } }),
+      this.db.recoveryCode.count({ where: { userId, usedAt: null } }),
+    ]);
+    const now = Date.now();
+    const summaries: DeviceSummary[] = await Promise.all(
+      devices.map(async (device) => ({
+        id: device.id,
+        name: await decryptField(JSON.parse(device.name) as never, field('devices', 'name', userId)),
+        addedAt: device.createdAt.toISOString(),
+        lastSeenAt: device.lastSeenAt.toISOString(),
+        current: device.id === session.deviceId,
+        coolingOffUntil:
+          device.coolingOffUntil && device.coolingOffUntil.getTime() > now ? device.coolingOffUntil.toISOString() : null,
+      })),
+    );
+    return { devices: summaries, recoveryCodesRemaining };
+  }
+
+  /**
+   * §6.2: needs a fresh session. A device in cooling-off may remove only itself; a settled
+   * device may remove any of the user's devices. Another user's device is simply not found.
+   */
+  async removeDevice(userId: string, token: string, deviceId: string): Promise<void> {
+    const session = await this.currentSession(userId, token);
+    this.requireFresh(session);
+    if (deviceId !== session.deviceId) this.requireSettled(session);
+    const target = await this.db.device.findFirst({ where: { id: deviceId, userId, revokedAt: null }, select: { name: true } });
+    if (!target) {
+      await this.audit.record('device.removed', 'denied', userId);
+      throw new AppError('not_found', 'device_not_found');
+    }
+    await this.revokeDevice(userId, deviceId);
+    const deviceName = await decryptField(JSON.parse(target.name) as never, field('devices', 'name', userId));
+    await this.mail.send({ template: 'device-removed', ...(await this.owner(userId)), deviceName });
+    await this.audit.record('device.removed', 'success', userId);
+  }
+
+  /** §6.2: needs a fresh session on a settled device. The old codes stop working at once. */
+  async newRecoveryCodes(userId: string, token: string): Promise<RecoveryCodes> {
+    const session = await this.currentSession(userId, token);
+    this.requireFresh(session);
+    this.requireSettled(session);
+    const recoveryCodes = Array.from({ length: RECOVERY_CODES }, () => newRecoveryCode());
+    const codeRows = await Promise.all(
+      recoveryCodes.map(async (code) => ({ id: randomId(), userId, codeHash: await keyedHash(code, 'recovery-code') })),
+    );
+    await this.db.$transaction([
+      this.db.recoveryCode.deleteMany({ where: { userId } }),
+      this.db.recoveryCode.createMany({ data: codeRows }),
+    ]);
+    await this.mail.send({ template: 'recovery-codes-changed', ...(await this.owner(userId)) });
+    await this.audit.record('recovery_codes.regenerated', 'success', userId);
+    return { recoveryCodes };
   }
 
   async profile(userId: string): Promise<Profile> {
@@ -301,6 +428,62 @@ export class AuthService {
   }
 
   // ------------------------------------------------------------------ helpers
+
+  /**
+   * The caller's session and device, read again from the database (the gateway resolved it
+   * moments ago; this re-checks ownership and validity rather than trusting that).
+   */
+  private async currentSession(userId: string, token: string): Promise<CurrentSession> {
+    const tokenHash = await keyedHash(token, 'session-token');
+    const session = await this.db.session.findFirst({
+      where: { tokenHash, userId, revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+    const device = session
+      ? await this.db.device.findFirst({
+          where: { id: session.deviceId, userId, revokedAt: null },
+          select: { coolingOffUntil: true },
+        })
+      : null;
+    if (!session || !device) throw new AppError('unauthenticated', 'session_invalid');
+    return {
+      tokenHash,
+      deviceId: session.deviceId,
+      authenticatedAt: session.authenticatedAt,
+      expiresAt: session.expiresAt,
+      coolingOffUntil: device.coolingOffUntil,
+    };
+  }
+
+  private requireFresh(session: CurrentSession): void {
+    if (Date.now() - session.authenticatedAt.getTime() > STEP_UP_FRESH_MS) {
+      throw new AppError('step_up_required', 'session_not_fresh');
+    }
+  }
+
+  private requireSettled(session: CurrentSession): void {
+    if (session.coolingOffUntil !== null && session.coolingOffUntil.getTime() > Date.now()) {
+      throw new AppError('cooling_off', 'device_cooling_off');
+    }
+  }
+
+  /** Revokes the device and every session on it, in one transaction. */
+  private async revokeDevice(userId: string, deviceId: string): Promise<void> {
+    const now = new Date();
+    await this.db.$transaction([
+      this.db.device.updateMany({ where: { id: deviceId, userId, revokedAt: null }, data: { revokedAt: now } }),
+      this.db.session.updateMany({ where: { deviceId, userId, revokedAt: null }, data: { revokedAt: now } }),
+    ]);
+  }
+
+  /** Where security emails for the account go. */
+  private async owner(userId: string): Promise<{ to: string; name: string }> {
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, preferredName: true } });
+    const [to, name] = await Promise.all([
+      decryptField(JSON.parse(user.email) as never, field('users', 'email', userId)),
+      decryptField(JSON.parse(user.preferredName) as never, field('users', 'preferred_name', userId)),
+    ]);
+    return { to, name };
+  }
 
   private async newSession(): Promise<{ token: string; row: Omit<SessionRow, 'userId' | 'deviceId'> }> {
     const token = randomToken(32);
@@ -323,6 +506,11 @@ export class AuthService {
     const secret = await decryptField(JSON.parse(factor.secret) as never, field('totp_factors', 'secret', userId));
     const last = factor.lastUsedStep === null ? null : Number(factor.lastUsedStep);
     return verifyTotp(secret, code, last);
+  }
+
+  /** Marks the step used if no later or equal step was used first; false if another request won. */
+  private async claimTotpStep(userId: string, step: number): Promise<boolean> {
+    return (await this.db.totpFactor.updateMany(unusedStep(userId, step))).count === 1;
   }
 
   private async recordSignInFailure(
@@ -376,6 +564,14 @@ export class AuthService {
     await this.audit.record(step, 'failure', state.userId ?? undefined);
     throw new AppError('validation_failed', `${step}_wrong`);
   }
+}
+
+interface CurrentSession {
+  readonly tokenHash: string;
+  readonly deviceId: string;
+  readonly authenticatedAt: Date;
+  readonly expiresAt: Date;
+  readonly coolingOffUntil: Date | null;
 }
 
 interface SessionRow {

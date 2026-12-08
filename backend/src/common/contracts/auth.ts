@@ -37,6 +37,10 @@ export const signupTotp = z.strictObject({ signupId });
 export const signupComplete = z.strictObject({ signupId, totpCode: sixDigits, deviceName });
 export const signIn = z.strictObject({ email, password, totpCode: sixDigits, deviceName });
 
+// DESIGN.md §5.4 and §6.2: step-up and the Security Centre.
+export const stepUp = z.strictObject({ totpCode: sixDigits });
+export const removeDevice = z.strictObject({ deviceId: z.uuid() });
+
 export type SignupStart = z.infer<typeof signupStart>;
 export type SignIn = z.infer<typeof signIn>;
 
@@ -60,6 +64,26 @@ export interface Profile {
   readonly country: string;
   readonly locale: string;
   readonly displayCurrency: string;
+}
+
+export interface DeviceSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly addedAt: string;
+  readonly lastSeenAt: string;
+  /** The device this request came from. */
+  readonly current: boolean;
+  /** Set while the device is in its 24-hour cooling-off (§5.4). */
+  readonly coolingOffUntil: string | null;
+}
+/** What the Security Centre shows (§14.8). Only the signed-in user's own devices. */
+export interface SecurityOverview {
+  readonly devices: readonly DeviceSummary[];
+  readonly recoveryCodesRemaining: number;
+}
+export interface RecoveryCodes {
+  /** Shown once; only keyed hashes are stored. The previous codes stop working. */
+  readonly recoveryCodes: readonly string[];
 }
 
 /** Identity's answer when the gateway resolves a session token. */

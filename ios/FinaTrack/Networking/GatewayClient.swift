@@ -67,6 +67,14 @@ nonisolated struct GatewayClient: Sendable {
         _ = try await send("POST", path, body: Data(), auth: auth)
     }
 
+    func post<Response: Decodable>(
+        _ path: String,
+        auth: GatewayAuth,
+        as _: Response.Type = Response.self
+    ) async throws(GatewayError) -> Response {
+        try decode(await send("POST", path, body: Data(), auth: auth))
+    }
+
     func get<Response: Decodable>(
         _ path: String,
         auth: GatewayAuth,
@@ -126,8 +134,21 @@ nonisolated struct GatewayClient: Sendable {
     }
 
     private func decode<Response: Decodable>(_ data: Data) throws(GatewayError) -> Response {
-        do { return try JSONDecoder().decode(Response.self, from: data) } catch { throw .unexpected }
+        do { return try Self.decoder.decode(Response.self, from: data) } catch { throw .unexpected }
     }
+
+    /// Dates are ISO 8601 in UTC, as the server writes them (with or without milliseconds).
+    /// Anything else fails the whole response (fail closed).
+    static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let text = try decoder.singleValueContainer().decode(String.self)
+            if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text) { return date }
+            if let date = try? Date.ISO8601FormatStyle().parse(text) { return date }
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Not an ISO 8601 date"))
+        }
+        return decoder
+    }()
 
     private static let offlineCodes: Set<URLError.Code> = [
         .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .timedOut, .networkConnectionLost
