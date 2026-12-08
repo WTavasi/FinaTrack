@@ -152,12 +152,12 @@ updates whenever the tab is opened). **Log Out** returns to the log in screen, a
 
 | Folder | What is in it |
 | --- | --- |
-| [`FinaTrack/Authentication`](FinaTrack/Authentication) | Log in and sign up |
-| [`FinaTrack/Home`](FinaTrack/Home) | The home screen and adding accounts |
-| [`FinaTrack/Accounts`](FinaTrack/Accounts) | The account model, its card, the detail screen and the account store |
-| [`FinaTrack/Goals`](FinaTrack/Goals) | The goals list, adding a goal and the goal store |
-| [`FinaTrack/Profile`](FinaTrack/Profile) | The profile screen |
-| [`FinaTrack/Base.lproj`](FinaTrack/Base.lproj) | The storyboard every screen is laid out in |
+| [`FinaTrack/Authentication`](legacy/uikit/FinaTrack/Authentication) | Log in and sign up |
+| [`FinaTrack/Home`](legacy/uikit/FinaTrack/Home) | The home screen and adding accounts |
+| [`FinaTrack/Accounts`](legacy/uikit/FinaTrack/Accounts) | The account model, its card, the detail screen and the account store |
+| [`FinaTrack/Goals`](legacy/uikit/FinaTrack/Goals) | The goals list, adding a goal and the goal store |
+| [`FinaTrack/Profile`](legacy/uikit/FinaTrack/Profile) | The profile screen |
+| [`FinaTrack/Base.lproj`](legacy/uikit/FinaTrack/Base.lproj) | The storyboard every screen is laid out in |
 
 ## Run it
 
@@ -167,7 +167,7 @@ You need a Mac with Xcode (latest stable version recommended).
    ```bash
    git clone https://github.com/WTavasi/FinaTrack.git
    ```
-2. Open `FinaTrack.xcodeproj` in Xcode.
+2. Open `legacy/uikit/FinaTrack.xcodeproj` in Xcode (the original app, tagged `v1-uikit`).
 3. Pick a simulator or a connected iPhone as the run target.
 4. Build and run with **Cmd + R**.
 
@@ -206,6 +206,17 @@ M-Pesa, banks, SACCOs, investments and more, with live prices and multi-currency
 | Understand the design, security and data decisions | [Design document](docs/design/DESIGN.md) |
 | See why each security choice was made | [Architecture Decision Records](docs/adr/README.md) |
 | Contribute safely | [Rules for contributors](AGENTS.md) |
+
+The new app lives in [`ios/`](ios), the backend services in [`backend/`](backend) and local
+infrastructure in [`infra/`](infra). To run the backend zones locally (Docker required):
+
+```bash
+./infra/scripts/bootstrap-secrets.sh
+docker compose up -d --build --wait
+./infra/scripts/verify-zones.sh
+```
+
+Open `ios/FinaTrack.xcodeproj` and run the `FinaTrack` scheme on an iOS 26 simulator.
 
 ## Author
 

@@ -1,0 +1,54 @@
+# Security rules here are the "Confirmation" of ADR-0007 and ADR-0014, and DESIGN.md §9.6.
+# Do not relax them without a superseding ADR (ADR-0001).
+included:
+  - FinaTrack
+  - FinaTrackTests
+  - FinaTrackUITests
+strict: true
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - fatal_error_message
+  - private_swiftui_state
+disabled_rules:
+  - todo
+line_length:
+  warning: 140
+  error: 160
+identifier_name:
+  excluded: [id, s, m, l, xs, xl, xxs, xxl]
+
+custom_rules:
+  crypto_outside_layer:
+    name: Cryptography outside the crypto layer
+    excluded: "FinaTrack/Security/Crypto/"
+    regex: '(^\s*import\s+(CryptoKit|CommonCrypto)\b)|\b(SecRandomCopyBytes|SecKeyCreateRandomKey|SecKeyCreateSignature|CC_SHA\d+|CCCrypt)\b'
+    message: "Cryptography only through FinaTrack/Security/Crypto (ADR-0007)."
+    severity: error
+  security_framework_outside_security:
+    name: Security framework outside Security/
+    excluded: "FinaTrack/Security/"
+    included: "FinaTrack/"
+    regex: '^\s*import\s+Security\b'
+    message: "Keychain and key APIs live under FinaTrack/Security (ADR-0007, DESIGN.md §9.6)."
+    severity: error
+  money_as_floating_point:
+    name: Money as floating point
+    regex: '(?i)\b\w*(money|amount|balance|price|cost|minor)\w*\s*:\s*(Double|Float|CGFloat|Float80)\b'
+    message: "Money is Int64 minor units plus an ISO 4217 code, never floating point (ADR-0014)."
+    severity: error
+  no_print_logging:
+    name: Unstructured logging
+    regex: '\b(print|debugPrint|NSLog|dump)\('
+    message: "Use os.Logger with private interpolation; never log personal data (DESIGN.md §9.6)."
+    severity: error
+  no_web_view:
+    name: Embedded web views
+    regex: '\b(WKWebView|UIWebView|SFSafariViewController)\b'
+    message: "Provider sign-in uses ASWebAuthenticationSession, never an embedded web view (DESIGN.md §10.3)."
+    severity: error
+  no_insecure_http:
+    name: Plain HTTP URL
+    regex: '"http://'
+    message: "App Transport Security has no exceptions (DESIGN.md §9.6)."
+    severity: error

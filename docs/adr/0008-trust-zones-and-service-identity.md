@@ -1,6 +1,6 @@
 # 0008. Trust zones and authenticated service-to-service calls
 
-- Status: accepted
+- Status: accepted; the Z1 row of the zone table is amended by [ADR-0020](0020-edge-only-redis.md)
 - Date: 2026-12-08
 - Deciders: Wyclef Tavasi
 - Design document sections: §4.2, §4.4

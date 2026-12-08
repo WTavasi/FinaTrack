@@ -1,0 +1,16 @@
+# ADR-0017: security-sensitive paths. Review by a code owner becomes required when a second
+# reviewer joins; until then this marks what waits 24 hours.
+*                                 @WTavasi
+/backend/src/security/            @WTavasi
+/backend/config/                  @WTavasi
+/backend/prisma/                  @WTavasi
+/backend/eslint.config.mjs        @WTavasi
+/backend/scripts/ci/              @WTavasi
+/ios/FinaTrack/Security/          @WTavasi
+/ios/.swiftlint.yml               @WTavasi
+/infra/                           @WTavasi
+/.github/                         @WTavasi
+/.semgrep.yml                     @WTavasi
+/docs/adr/                        @WTavasi
+/docs/security/                   @WTavasi
+/docs/compliance/                 @WTavasi

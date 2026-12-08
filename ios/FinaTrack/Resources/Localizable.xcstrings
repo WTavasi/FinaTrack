@@ -1,0 +1,379 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Accounts": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Akaunti"
+          }
+        }
+      }
+    },
+    "Activity": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Shughuli"
+          }
+        }
+      }
+    },
+    "Add an account to see everything you own in one place.": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ongeza akaunti uone mali yako yote mahali pamoja."
+          }
+        }
+      }
+    },
+    "Available once you've signed in.": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Inapatikana baada ya kuingia."
+          }
+        }
+      }
+    },
+    "Display currency": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sarafu ya kuonyesha"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sawa"
+          }
+        }
+      }
+    },
+    "FinaTrack": {
+      "shouldTranslate": false
+    },
+    "Find transactions, accounts, holdings and settings.": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tafuta miamala, akaunti, uwekezaji na mipangilio."
+          }
+        }
+      }
+    },
+    "Goals": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Malengo"
+          }
+        }
+      }
+    },
+    "Good afternoon": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Habari za mchana"
+          }
+        }
+      }
+    },
+    "Good evening": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Habari za jioni"
+          }
+        }
+      }
+    },
+    "Good morning": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Habari za asubuhi"
+          }
+        }
+      }
+    },
+    "Help": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Msaada"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nyumbani"
+          }
+        }
+      }
+    },
+    "Invest": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Uwekezaji"
+          }
+        }
+      }
+    },
+    "Link a bank, import an M-Pesa statement or add an account by hand. This arrives in a later update.": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Unganisha benki, leta taarifa ya M-Pesa au ongeza akaunti mwenyewe. Huduma hii itakuja katika toleo lijalo."
+          }
+        }
+      }
+    },
+    "Link a broker account to see your holdings and live prices here.": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Unganisha akaunti ya dalali uone uwekezaji wako na bei za sasa hapa."
+          }
+        }
+      }
+    },
+    "Markets": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Masoko"
+          }
+        }
+      }
+    },
+    "Net worth": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Jumla ya mali"
+          }
+        }
+      }
+    },
+    "No accounts yet": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bado hakuna akaunti"
+          }
+        }
+      }
+    },
+    "No activity yet": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bado hakuna shughuli"
+          }
+        }
+      }
+    },
+    "No goals yet": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bado hakuna malengo"
+          }
+        }
+      }
+    },
+    "No holdings yet": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bado hakuna uwekezaji"
+          }
+        }
+      }
+    },
+    "No investments yet": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bado hakuna uwekezaji"
+          }
+        }
+      }
+    },
+    "Nothing due": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hakuna malipo yanayodaiwa"
+          }
+        }
+      }
+    },
+    "Nothing yet": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bado hakuna kitu"
+          }
+        }
+      }
+    },
+    "Notifications": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Arifa"
+          }
+        }
+      }
+    },
+    "Privacy": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Faragha"
+          }
+        }
+      }
+    },
+    "Profile": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wasifu"
+          }
+        }
+      }
+    },
+    "Profile and Security Centre": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wasifu na Kituo cha Usalama"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tafuta"
+          }
+        }
+      }
+    },
+    "Search FinaTrack": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tafuta kwenye FinaTrack"
+          }
+        }
+      }
+    },
+    "Security Centre": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kituo cha Usalama"
+          }
+        }
+      }
+    },
+    "Spent": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Matumizi"
+          }
+        }
+      }
+    },
+    "Transactions from your accounts will show here, grouped by day.": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miamala ya akaunti zako itaonekana hapa, ikipangwa kwa siku."
+          }
+        }
+      }
+    },
+    "Upcoming": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Yanayokuja"
+          }
+        }
+      }
+    },
+    "Updated %@": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Imesasishwa %@"
+          }
+        }
+      }
+    },
+    "Your accounts will show here once you add one from the Accounts tab.": {
+      "localizations": {
+        "sw": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Akaunti zako zitaonekana hapa ukishaongeza moja kwenye kichupo cha Akaunti."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

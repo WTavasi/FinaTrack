@@ -1,0 +1,39 @@
+# ADR-0017 confirmation: the live ruleset on `main` matches infra/github/ruleset-main.json.
+# Reading rulesets needs a fine-grained token with "Administration: read" on this repository,
+# stored as the secret RULESET_READ_TOKEN. Without it the job fails (fail closed).
+
+name: Branch protection drift
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare live ruleset with infra/github
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ secrets.RULESET_READ_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::RULESET_READ_TOKEN is not set; cannot verify branch protection."
+            exit 1
+          fi
+          id=$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "main protection") | .id')
+          if [ -z "$id" ]; then
+            echo "::error::No ruleset named 'main protection' exists."
+            exit 1
+          fi
+          gh api "repos/$REPO/rulesets/$id" > live.json
+          python3 infra/github/compare_ruleset.py infra/github/ruleset-main.json live.json

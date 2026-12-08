@@ -1,0 +1,7 @@
+# Supply-chain settings (DESIGN.md §11, §11.4).
+# Install scripts are denied unless listed here AND in docs/security/dependencies.md.
+allowBuilds:
+  '@parcel/watcher': false
+# Wait a day before installing a newly published version (limits exposure to hijacked releases).
+minimumReleaseAge: 1440
+engineStrict: true

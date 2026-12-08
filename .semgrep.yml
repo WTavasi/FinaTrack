@@ -1,0 +1,46 @@
+# Project rules run alongside the p/default ruleset (DESIGN.md §11.2). They repeat the
+# ESLint and SwiftLint bans so one tool's misconfiguration cannot silently drop a control.
+rules:
+  - id: prisma-unsafe-raw-query
+    languages: [typescript]
+    severity: ERROR
+    message: $queryRawUnsafe and $executeRawUnsafe are banned (DESIGN.md §9.1). Use the tagged-template $queryRaw.
+    pattern-either:
+      - pattern: $X.$queryRawUnsafe(...)
+      - pattern: $X.$executeRawUnsafe(...)
+  - id: crypto-outside-layer-ts
+    languages: [typescript]
+    severity: ERROR
+    message: Cryptography only through backend/src/security/crypto (ADR-0007).
+    paths:
+      exclude: [backend/src/security/crypto/]
+    pattern-either:
+      - pattern: import $X from "node:crypto"
+      - pattern: import { ... } from "node:crypto"
+      - pattern: import $X from "crypto"
+      - pattern: import { ... } from "crypto"
+      - pattern: require("crypto")
+      - pattern: require("node:crypto")
+  - id: outbound-fetch-outside-integrations
+    languages: [typescript]
+    severity: ERROR
+    message: Outbound HTTP only from the integrations service through SafeHttpClient (ADR-0009).
+    paths:
+      include: [backend/src/]
+      exclude: [backend/src/apps/integrations/]
+    pattern: fetch(...)
+  - id: cryptokit-outside-layer-swift
+    languages: [swift]
+    severity: ERROR
+    message: Cryptography only through ios/FinaTrack/Security/Crypto (ADR-0007).
+    paths:
+      include: [ios/]
+      exclude: [ios/FinaTrack/Security/Crypto/]
+    pattern-regex: '^\s*import\s+(CryptoKit|CommonCrypto)\b'
+  - id: no-sms-provider
+    languages: [generic]
+    severity: ERROR
+    message: SMS is never used for sign-in, step-up or recovery (ADR-0005).
+    paths:
+      include: [backend/package.json, infra/egress/allowlist.yaml]
+    pattern-regex: '(?i)\b(twilio|africastalking|africas-talking|vonage|nexmo|messagebird|sinch|plivo)\b'

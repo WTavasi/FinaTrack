@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    open-pull-requests-limit: 10
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+  - package-ecosystem: docker
+    directories: [/backend, /infra/egress]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule: { interval: weekly }
