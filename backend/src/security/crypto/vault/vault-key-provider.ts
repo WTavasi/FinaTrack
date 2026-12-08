@@ -4,7 +4,7 @@ import type { VaultClient } from './vault-client';
 
 // ADR-0024: envelope encryption with Vault.
 //   Transit key `owner-<id>` (AES-256-GCM) wraps the owner's data key.
-//   KV `kv/finatrack/deks/<id>` holds only the wrapped data key.
+//   KV `kv/jamo/deks/<id>` holds only the wrapped data key.
 //   Plaintext data keys stay in this process's memory for at most CACHE_MS.
 // Signing keys are Transit Ed25519 keys; the private half never leaves Vault.
 
@@ -102,11 +102,11 @@ export class VaultKeyProvider implements KeyProvider {
     if ((await this.vault.request('GET', `transit/keys/owner-${owner}`)) !== null) {
       await this.vault.request('DELETE', `transit/keys/owner-${owner}`);
     }
-    await this.vault.request('DELETE', `kv/metadata/finatrack/deks/${owner}`);
+    await this.vault.request('DELETE', `kv/metadata/jamo/deks/${owner}`);
   }
 
   private async readWrapped(owner: Owner): Promise<string | null> {
-    const entry = await this.vault.request('GET', `kv/data/finatrack/deks/${owner}`);
+    const entry = await this.vault.request('GET', `kv/data/jamo/deks/${owner}`);
     const data = entry?.data as { wrapped?: unknown } | undefined;
     return data?.wrapped === undefined ? null : str(data.wrapped);
   }
@@ -118,7 +118,7 @@ export class VaultKeyProvider implements KeyProvider {
     const wrapped = str(generated?.ciphertext);
     // cas=0: write only if nobody else created this owner's key first; otherwise use theirs.
     try {
-      await this.vault.request('POST', `kv/data/finatrack/deks/${owner}`, { options: { cas: 0 }, data: { wrapped } });
+      await this.vault.request('POST', `kv/data/jamo/deks/${owner}`, { options: { cas: 0 }, data: { wrapped } });
       return wrapped;
     } catch {
       const existing = await this.readWrapped(owner);

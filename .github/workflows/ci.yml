@@ -97,7 +97,7 @@ jobs:
           docker compose build
       - name: Image vulnerabilities (Trivy)
         run: |
-          for image in finatrack/backend:dev finatrack/egress-proxy:dev; do
+          for image in jamo/backend:dev jamo/egress-proxy:dev; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
               aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
               image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress "$image"

@@ -1,4 +1,4 @@
-# FinaTrack local development (DESIGN.md §4.7). Synthetic data only.
+# Jamo local development (DESIGN.md §4.7). Synthetic data only.
 #
 #   ./infra/scripts/bootstrap-secrets.sh      # once: writes infra/.secrets/ (git-ignored)
 #   docker compose up -d --build --wait       # from the repository root
@@ -13,12 +13,12 @@
 # Services bind to their zone address (HOST) rather than 0.0.0.0, so being on a shared
 # network (e.g. data) does not make a service's HTTP port reachable from there.
 
-name: finatrack
+name: jamo
 
 x-service: &service
   build:
     context: ../backend
-  image: finatrack/backend:dev
+  image: jamo/backend:dev
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -189,7 +189,7 @@ services:
     <<: *hardened
     build:
       context: ./egress
-    image: finatrack/egress-proxy:dev
+    image: jamo/egress-proxy:dev
     read_only: true
     command:
       - --listen-ip=172.31.4.30
@@ -263,7 +263,7 @@ services:
     image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
-      POSTGRES_DB: finatrack
+      POSTGRES_DB: jamo
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=trust
@@ -275,7 +275,7 @@ services:
     networks:
       data: { ipv4_address: 172.31.3.20 }
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "finatrack", "-h", "127.0.0.1"]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "jamo", "-h", "127.0.0.1"]
       interval: 5s
       timeout: 3s
       retries: 10

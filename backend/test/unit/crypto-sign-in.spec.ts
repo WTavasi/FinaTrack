@@ -59,7 +59,7 @@ describe('TOTP (RFC 6238, otp-totp-sha1-v1)', () => {
 
   it('accepts the current and adjacent steps, then never the same step again', () => {
     const { secret, uri } = newTotpSecret('amina@example.com');
-    expect(uri).toMatch(/^otpauth:\/\/totp\/FinaTrack%3Aamina%40example\.com\?secret=[A-Z2-7]{32}&issuer=FinaTrack/);
+    expect(uri).toMatch(/^otpauth:\/\/totp\/Jamo%3Aamina%40example\.com\?secret=[A-Z2-7]{32}&issuer=Jamo/);
     const now = 1_800_000_000_000;
     const step = Math.floor(now / 30_000);
     expect(verifyTotp(secret, codeAt(secret, step), null, now)).toBe(step);
@@ -175,7 +175,7 @@ describe('request signing (ADR-0004)', () => {
 
   it('builds the exact string the device signs', () => {
     expect(requestSigningInput(parts).toString()).toBe(
-      'FT-SIG-V1\nPOST\n/v1/sign-in\n1800000000\nnnnnnnnnnnnnnnnnnnnnnn\nRBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o',
+      'JAMO-SIG-V1\nPOST\n/v1/sign-in\n1800000000\nnnnnnnnnnnnnnnnnnnnnnn\nRBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o',
     );
   });
 

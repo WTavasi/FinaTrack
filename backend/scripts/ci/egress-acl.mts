@@ -52,7 +52,7 @@ export function generateAcl(allowlist: Allowlist): string {
   const body = stringify({
     version: 'v1',
     services: [],
-    default: { name: 'finatrack-default', project: 'finatrack', action: 'enforce', allowed_domains: hosts },
+    default: { name: 'jamo-default', project: 'jamo', action: 'enforce', allowed_domains: hosts },
   });
   return header + body;
 }

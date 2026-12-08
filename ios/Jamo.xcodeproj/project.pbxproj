@@ -1,0 +1,501 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		F1A00000000000000000001C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F1A000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F1A00000000000000000000A;
+			remoteInfo = Jamo;
+		};
+		F1A00000000000000000001D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F1A000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F1A00000000000000000000A;
+			remoteInfo = Jamo;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		F1A000000000000000000007 /* Jamo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Jamo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1A000000000000000000008 /* JamoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JamoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1A000000000000000000009 /* JamoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JamoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		F1A000000000000000000004 /* Jamo */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Jamo;
+			sourceTree = "<group>";
+		};
+		F1A000000000000000000005 /* JamoTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = JamoTests;
+			sourceTree = "<group>";
+		};
+		F1A000000000000000000006 /* JamoUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = JamoUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F1A000000000000000000014 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A000000000000000000017 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A00000000000000000001A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		F1A000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				F1A000000000000000000004 /* Jamo */,
+				F1A000000000000000000005 /* JamoTests */,
+				F1A000000000000000000006 /* JamoUITests */,
+				F1A000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F1A000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F1A000000000000000000007 /* Jamo.app */,
+				F1A000000000000000000008 /* JamoTests.xctest */,
+				F1A000000000000000000009 /* JamoUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F1A00000000000000000000A /* Jamo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F1A000000000000000000023 /* Build configuration list for PBXNativeTarget "Jamo" */;
+			buildPhases = (
+				F1A000000000000000000013 /* Sources */,
+				F1A000000000000000000014 /* Frameworks */,
+				F1A000000000000000000015 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F1A000000000000000000004 /* Jamo */,
+			);
+			name = Jamo;
+			packageProductDependencies = (
+			);
+			productName = Jamo;
+			productReference = F1A000000000000000000007;
+			productType = "com.apple.product-type.application";
+		};
+		F1A00000000000000000000B /* JamoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F1A000000000000000000026 /* Build configuration list for PBXNativeTarget "JamoTests" */;
+			buildPhases = (
+				F1A000000000000000000016 /* Sources */,
+				F1A000000000000000000017 /* Frameworks */,
+				F1A000000000000000000018 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F1A00000000000000000001E /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F1A000000000000000000005 /* JamoTests */,
+			);
+			name = JamoTests;
+			packageProductDependencies = (
+			);
+			productName = JamoTests;
+			productReference = F1A000000000000000000008;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		F1A00000000000000000000C /* JamoUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F1A000000000000000000029 /* Build configuration list for PBXNativeTarget "JamoUITests" */;
+			buildPhases = (
+				F1A000000000000000000019 /* Sources */,
+				F1A00000000000000000001A /* Frameworks */,
+				F1A00000000000000000001B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F1A00000000000000000001F /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F1A000000000000000000006 /* JamoUITests */,
+			);
+			name = JamoUITests;
+			packageProductDependencies = (
+			);
+			productName = JamoUITests;
+			productReference = F1A000000000000000000009;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F1A000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2650;
+				LastUpgradeCheck = 2650;
+				TargetAttributes = {
+					F1A00000000000000000000A = {
+						CreatedOnToolsVersion = 26.5;
+					};
+					F1A00000000000000000000B = {
+						CreatedOnToolsVersion = 26.5;
+						TestTargetID = F1A00000000000000000000A;
+					};
+					F1A00000000000000000000C = {
+						CreatedOnToolsVersion = 26.5;
+						TestTargetID = F1A00000000000000000000A;
+					};
+				};
+			};
+			buildConfigurationList = F1A000000000000000000020 /* Build configuration list for PBXProject "Jamo" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				sw,
+				Base,
+			);
+			mainGroup = F1A000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = F1A000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F1A00000000000000000000A /* Jamo */,
+				F1A00000000000000000000B /* JamoTests */,
+				F1A00000000000000000000C /* JamoUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F1A000000000000000000015 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A000000000000000000018 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A00000000000000000001B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F1A000000000000000000013 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A000000000000000000016 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A000000000000000000019 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F1A00000000000000000001E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F1A00000000000000000000A /* Jamo */;
+			targetProxy = F1A00000000000000000001C /* PBXContainerItemProxy */;
+		};
+		F1A00000000000000000001F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F1A00000000000000000000A /* Jamo */;
+			targetProxy = F1A00000000000000000001D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		F1A000000000000000000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "26.0";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_VERSION = "6.0";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				DEVELOPMENT_TEAM = "";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+			};
+			name = Debug;
+		};
+		F1A000000000000000000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "26.0";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_VERSION = "6.0";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				DEVELOPMENT_TEAM = "";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+			};
+			name = Release;
+		};
+		F1A000000000000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				GATEWAY_URL = "http://127.0.0.1:8080";
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock Jamo with Face ID instead of your PIN.";
+				INFOPLIST_KEY_CFBundleDisplayName = Jamo;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = "2.0.0";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jamo.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ENABLE_PREVIEWS = YES;
+			};
+			name = Debug;
+		};
+		F1A000000000000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				GATEWAY_URL = "";
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock Jamo with Face ID instead of your PIN.";
+				INFOPLIST_KEY_CFBundleDisplayName = Jamo;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = "2.0.0";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jamo.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ENABLE_PREVIEWS = YES;
+			};
+			name = Release;
+		};
+		F1A000000000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = "2.0.0";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jamo.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Jamo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Jamo";
+			};
+			name = Debug;
+		};
+		F1A000000000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = "2.0.0";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jamo.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Jamo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Jamo";
+			};
+			name = Release;
+		};
+		F1A00000000000000000002A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = "2.0.0";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jamo.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_TARGET_NAME = Jamo;
+			};
+			name = Debug;
+		};
+		F1A00000000000000000002B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = "2.0.0";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jamo.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_TARGET_NAME = Jamo;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F1A000000000000000000020 /* Build configuration list for PBXProject "Jamo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1A000000000000000000021 /* Debug */,
+				F1A000000000000000000022 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F1A000000000000000000023 /* Build configuration list for PBXNativeTarget "Jamo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1A000000000000000000024 /* Debug */,
+				F1A000000000000000000025 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F1A000000000000000000026 /* Build configuration list for PBXNativeTarget "JamoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1A000000000000000000027 /* Debug */,
+				F1A000000000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F1A000000000000000000029 /* Build configuration list for PBXNativeTarget "JamoUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1A00000000000000000002A /* Debug */,
+				F1A00000000000000000002B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F1A000000000000000000001 /* Project object */;
+}

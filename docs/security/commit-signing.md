@@ -26,7 +26,7 @@ mkdir -p ~/.ssh && chmod 700 ~/.ssh
 ```
 
 ```bash
-ssh-keygen -t ed25519 -C "FinaTrack commit signing" -f ~/.ssh/id_ed25519_signing
+ssh-keygen -t ed25519 -C "Jamo commit signing" -f ~/.ssh/id_ed25519_signing
 ```
 
 This creates `~/.ssh/id_ed25519_signing`, the private key, which never leaves the laptop, and

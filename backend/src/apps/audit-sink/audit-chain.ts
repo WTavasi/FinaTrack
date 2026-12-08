@@ -77,7 +77,7 @@ export function findChainProblem(previous: StoredEvent | null, events: readonly 
 }
 
 function checkpointMessage(lastEventId: bigint, hash: string): Uint8Array {
-  return new TextEncoder().encode(`finatrack-audit-checkpoint|v1|${lastEventId.toString()}|${hash}`);
+  return new TextEncoder().encode(`jamo-audit-checkpoint|v1|${lastEventId.toString()}|${hash}`);
 }
 
 export async function signCheckpoint(lastEventId: bigint, hash: string): Promise<string> {

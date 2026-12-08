@@ -55,7 +55,7 @@ class FakeVault {
     }
 
     let m: RegExpExecArray | null;
-    if ((m = /^kv\/data\/finatrack\/deks\/(.+)$/.exec(path))) {
+    if ((m = /^kv\/data\/jamo\/deks\/(.+)$/.exec(path))) {
       const owner = m[1] ?? '';
       if (method === 'GET') {
         const wrapped = this.kv.get(owner);
@@ -66,7 +66,7 @@ class FakeVault {
       this.kv.set(owner, (body.data as { wrapped: string }).wrapped);
       return json(200, { data: {} });
     }
-    if ((m = /^kv\/metadata\/finatrack\/deks\/(.+)$/.exec(path)) && method === 'DELETE') {
+    if ((m = /^kv\/metadata\/jamo\/deks\/(.+)$/.exec(path)) && method === 'DELETE') {
       this.kv.delete(m[1] ?? '');
       return Promise.resolve(new Response(null, { status: 204 }));
     }
@@ -205,7 +205,7 @@ describe('VaultKeyProvider rejects malformed Vault answers', () => {
     const request = (_method: string, path: string): Promise<Answer> => Promise.resolve(answers[path] ?? null);
     return new VaultKeyProvider({ request } as unknown as VaultClient);
   }
-  const wrappedAt = { [`kv/data/finatrack/deks/${USER}`]: { data: { wrapped: 'vault:v1:abc' } } };
+  const wrappedAt = { [`kv/data/jamo/deks/${USER}`]: { data: { wrapped: 'vault:v1:abc' } } };
 
   it.each<[string, Answer]>([
     ['no answer', null],

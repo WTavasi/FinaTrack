@@ -2,7 +2,7 @@ import { SetMetadata } from '@nestjs/common';
 import type { Request } from 'express';
 import type { AllowedCall, Service, ServiceTokenClaims } from '../crypto';
 
-export const SERVICE_CALL_KEY = 'finatrack:service-call';
+export const SERVICE_CALL_KEY = 'jamo:service-call';
 
 /**
  * ADR-0008: an internal route that only the named caller may use, for this one operation.
@@ -11,7 +11,7 @@ export const SERVICE_CALL_KEY = 'finatrack:service-call';
 export const ServiceCall = (caller: Service, op: string): MethodDecorator =>
   SetMetadata(SERVICE_CALL_KEY, [{ caller, op }] satisfies AllowedCall[]);
 
-const CLAIMS = Symbol('finatrack.serviceClaims');
+const CLAIMS = Symbol('jamo.serviceClaims');
 
 type WithClaims = Request & { [CLAIMS]?: ServiceTokenClaims };
 

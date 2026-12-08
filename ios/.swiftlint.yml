@@ -1,9 +1,9 @@
 # Security rules here are the "Confirmation" of ADR-0007 and ADR-0014, and DESIGN.md §9.6.
 # Do not relax them without a superseding ADR (ADR-0001).
 included:
-  - FinaTrack
-  - FinaTrackTests
-  - FinaTrackUITests
+  - Jamo
+  - JamoTests
+  - JamoUITests
 strict: true
 opt_in_rules:
   - force_unwrapping
@@ -21,16 +21,16 @@ identifier_name:
 custom_rules:
   crypto_outside_layer:
     name: Cryptography outside the crypto layer
-    excluded: "FinaTrack/Security/Crypto/"
+    excluded: "Jamo/Security/Crypto/"
     regex: '(^\s*import\s+(CryptoKit|CommonCrypto)\b)|\b(SecRandomCopyBytes|SecKeyCreateRandomKey|SecKeyCreateSignature|CC_SHA\d+|CCCrypt)\b'
-    message: "Cryptography only through FinaTrack/Security/Crypto (ADR-0007)."
+    message: "Cryptography only through Jamo/Security/Crypto (ADR-0007)."
     severity: error
   security_framework_outside_security:
     name: Security framework outside Security/
-    excluded: "FinaTrack/Security/"
-    included: "FinaTrack/"
+    excluded: "Jamo/Security/"
+    included: "Jamo/"
     regex: '^\s*import\s+Security\b'
-    message: "Keychain and key APIs live under FinaTrack/Security (ADR-0007, DESIGN.md §9.6)."
+    message: "Keychain and key APIs live under Jamo/Security (ADR-0007, DESIGN.md §9.6)."
     severity: error
   money_as_floating_point:
     name: Money as floating point

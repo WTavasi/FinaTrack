@@ -1,3 +1,4 @@
 # Lets `docker compose up` work from the repository root (DESIGN.md §18, Phase 0).
+name: jamo
 include:
   - infra/docker-compose.yml

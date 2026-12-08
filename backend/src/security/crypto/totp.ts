@@ -78,6 +78,6 @@ export function verify(secret: string, code: string, lastUsedStep: number | null
 
 /** otpauth:// URI for the QR code. The label is shown only in the user's own app. */
 export function uri(secret: string, accountLabel: string): string {
-  const label = encodeURIComponent(`FinaTrack:${accountLabel}`);
-  return `otpauth://totp/${label}?secret=${secret}&issuer=FinaTrack&algorithm=SHA1&digits=${DIGITS}&period=${STEP_SECONDS}`;
+  const label = encodeURIComponent(`Jamo:${accountLabel}`);
+  return `otpauth://totp/${label}?secret=${secret}&issuer=Jamo&algorithm=SHA1&digits=${DIGITS}&period=${STEP_SECONDS}`;
 }

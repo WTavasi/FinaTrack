@@ -21,7 +21,7 @@ const PRISMA = Symbol('PRISMA');
       useFactory: (db: PrismaClient) => {
         const url = process.env.MAILPIT_URL;
         if (!url) throw new Error('MAILPIT_URL is not set');
-        return new MailWorker(db, new MailpitTransport(url, process.env.MAIL_FROM ?? 'no-reply@finatrack.local'));
+        return new MailWorker(db, new MailpitTransport(url, process.env.MAIL_FROM ?? 'no-reply@jamo.local'));
       },
     },
   ],

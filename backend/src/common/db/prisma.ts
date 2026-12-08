@@ -20,7 +20,7 @@ export function createPrisma(role: ServiceDbRole, env: NodeJS.ProcessEnv = proce
   const adapter = new PrismaPg({
     host,
     port: 5432,
-    database: env.DATABASE_NAME ?? 'finatrack',
+    database: env.DATABASE_NAME ?? 'jamo',
     user: role,
     password: readSecret(SECRET_FOR[role]),
     max: 5,

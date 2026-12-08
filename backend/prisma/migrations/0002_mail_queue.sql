@@ -4,7 +4,7 @@
 -- so the database never holds an email address or code in plaintext.
 -- Must match prisma/schema.prisma.
 
-CREATE SCHEMA queue AUTHORIZATION finatrack_owner;
+CREATE SCHEMA queue AUTHORIZATION jamo_owner;
 REVOKE ALL ON SCHEMA queue FROM PUBLIC;
 
 CREATE TABLE queue.mail_outbox (

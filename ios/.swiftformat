@@ -5,4 +5,4 @@
 --wrapcollections before-first
 --self remove
 --stripunusedargs closure-only
---exclude FinaTrack.xcodeproj
+--exclude Jamo.xcodeproj

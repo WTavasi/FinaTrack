@@ -1,5 +1,5 @@
 -- ADR-0024: applied by dist/db/migrate.js as `migrator`, whose session role is the NOLOGIN
--- `finatrack_owner`, so every object below is owned by finatrack_owner. Runtime roles get
+-- `jamo_owner`, so every object below is owned by jamo_owner. Runtime roles get
 -- only the default privileges set in infra/postgres/init/10-zones.sh.
 -- Must match prisma/schema.prisma. Foreign keys live here, not in the Prisma schema.
 

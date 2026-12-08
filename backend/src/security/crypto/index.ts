@@ -110,7 +110,7 @@ export function newRecoveryCode(): string {
 }
 
 // ADR-0004: what a device signs for every request. One definition, shared with the iOS app:
-//   FT-SIG-V1\n<METHOD>\n<path and query>\n<unix seconds>\n<nonce>\n<base64url SHA-256 of the body>
+//   JAMO-SIG-V1\n<METHOD>\n<path and query>\n<unix seconds>\n<nonce>\n<base64url SHA-256 of the body>
 export interface SignedRequestParts {
   readonly method: string;
   readonly path: string;
@@ -121,13 +121,13 @@ export interface SignedRequestParts {
 
 export function requestSigningInput(parts: SignedRequestParts): Buffer {
   const bodyHash = createHash('sha256').update(parts.body).digest('base64url');
-  return Buffer.from(['FT-SIG-V1', parts.method, parts.path, parts.timestamp, parts.nonce, bodyHash].join('\n'), 'utf8');
+  return Buffer.from(['JAMO-SIG-V1', parts.method, parts.path, parts.timestamp, parts.nonce, bodyHash].join('\n'), 'utf8');
 }
 
 // ADR-0024: one data key per owner; purpose-specific subkeys are derived from it, so
 // shredding the data key destroys every subkey too.
 function subkey(dataKey: Buffer, info: string): Buffer {
-  return Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), `finatrack/${info}/v1`, 32));
+  return Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), `jamo/${info}/v1`, 32));
 }
 
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,62}$/;

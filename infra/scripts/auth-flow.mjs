@@ -26,17 +26,17 @@ function newDevice() {
   return { privateKey, publicKey: publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') };
 }
 
-/** Signs exactly as the app does: FT-SIG-V1, method, path, timestamp, nonce, body hash. */
+/** Signs exactly as the app does: JAMO-SIG-V1, method, path, timestamp, nonce, body hash. */
 async function call(device, method, path, body, { token, nonce, sendKey = !token, timestamp } = {}) {
   const raw = body === undefined ? '' : JSON.stringify(body);
   const ts = timestamp ?? String(Math.floor(Date.now() / 1000));
   const n = nonce ?? randomBytes(16).toString('base64url');
   const bodyHash = createHash('sha256').update(raw).digest('base64url');
-  const input = ['FT-SIG-V1', method, path, ts, n, bodyHash].join('\n');
+  const input = ['JAMO-SIG-V1', method, path, ts, n, bodyHash].join('\n');
   const signature = sign('sha256', Buffer.from(input), { key: device.privateKey, dsaEncoding: 'der' }).toString('base64url');
-  const headers = { 'x-ft-timestamp': ts, 'x-ft-nonce': n, 'x-ft-signature': signature };
+  const headers = { 'x-jamo-timestamp': ts, 'x-jamo-nonce': n, 'x-jamo-signature': signature };
   if (raw) headers['content-type'] = 'application/json';
-  if (sendKey) headers['x-ft-device-key'] = device.publicKey;
+  if (sendKey) headers['x-jamo-device-key'] = device.publicKey;
   if (token) headers.authorization = `Bearer ${token}`;
   const response = await fetch(`${GATEWAY}${path}`, { method, headers, body: raw || undefined });
   const text = await response.text();
@@ -94,7 +94,7 @@ console.log('Sign-up (§5.1)');
 const start = await call(device, 'POST', '/v1/signup/start', profile);
 expect(start.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(start.body?.signupId ?? ''), 'start returns a sign-up id');
 const signupId = start.body?.signupId;
-const codeMail = await mailFor(email, 'Your FinaTrack code');
+const codeMail = await mailFor(email, 'Your Jamo code');
 const code = codeMail?.match(/code to finish signing up is (\d{6})/)?.[1];
 expect(Boolean(code), 'the 6-digit code arrives by email (through the encrypted queue)');
 
@@ -160,13 +160,13 @@ expect(
 expect(r.body?.recoveryCodesRemaining === 10, '10 recovery codes remain');
 r = await call(device, 'POST', '/v1/recovery-codes', undefined, { token });
 expect(r.status === 201 && r.body?.recoveryCodes?.length === 10 && !r.body.recoveryCodes.some((c) => signupCodes.includes(c)), 'new recovery codes replace the old ones');
-expect(Boolean(await mailFor(email, 'New FinaTrack recovery codes')), 'the owner is emailed about new recovery codes');
+expect(Boolean(await mailFor(email, 'New Jamo recovery codes')), 'the owner is emailed about new recovery codes');
 
 const phone = newDevice();
 r = await call(phone, 'POST', '/v1/sign-in', { email, password, totpCode: await freshTotp(secret), deviceName: 'Second iPhone' });
 const phoneToken = r.body?.sessionToken;
 expect(r.status === 201 && Boolean(phoneToken), 'a second device signs in');
-expect(Boolean(await mailFor(email, 'New device signed in to FinaTrack')), 'the owner is emailed about the new device');
+expect(Boolean(await mailFor(email, 'New device signed in to Jamo')), 'the owner is emailed about the new device');
 r = await call(phone, 'GET', '/v1/security', undefined, { token: phoneToken });
 const phoneEntry = r.body?.devices?.find((d) => d.current);
 expect(r.status === 200 && r.body?.devices?.length === 2 && phoneEntry?.coolingOffUntil !== null && Date.parse(phoneEntry?.coolingOffUntil) > Date.now() + 23 * 3600_000, 'the new device is in 24-hour cooling-off');
@@ -182,7 +182,7 @@ r = await call(device, 'POST', '/v1/devices/remove', { deviceId: phoneEntry?.id 
 expect(r.status === 204, 'an older device removes the new one');
 r = await call(phone, 'GET', '/v1/me', undefined, { token: phoneToken });
 expect(r.status === 401, 'the removed device is signed out');
-expect(Boolean(await mailFor(email, 'A device was removed from your FinaTrack account')), 'the owner is emailed about the removal');
+expect(Boolean(await mailFor(email, 'A device was removed from your Jamo account')), 'the owner is emailed about the removal');
 
 const tablet = newDevice();
 r = await call(tablet, 'POST', '/v1/sign-in', { email, password, totpCode: await freshTotp(secret), deviceName: 'Test iPad' });
