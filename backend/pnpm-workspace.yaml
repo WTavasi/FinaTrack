@@ -2,6 +2,11 @@
 # Install scripts are denied unless listed here AND in docs/security/dependencies.md.
 allowBuilds:
   '@parcel/watcher': false
-# Wait a day before installing a newly published version (limits exposure to hijacked releases).
+# Wait seven days before installing a newly published version (limits exposure to hijacked releases).
 minimumReleaseAge: 10080
 engineStrict: true
+# Patched versions for advisories in test tooling only (jest coverage -> test-exclude -> glob).
+# Remove each override once the packages that depend on it ship the fix themselves.
+overrides:
+  'glob@>=9.0.0 <14.0.6': 14.0.7
+  'minimatch@>=7.0.0 <11.0.8': 11.0.10

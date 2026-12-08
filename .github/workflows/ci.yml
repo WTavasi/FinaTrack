@@ -155,9 +155,27 @@ jobs:
           swiftlint lint --strict
       - name: Build and test (Swift Testing, XCUITest)
         run: |
+          # Runner images change which simulators they ship, so pick any available iPhone
+          # on the newest installed iOS runtime instead of naming one.
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(p) for p in r.rsplit(".iOS-", 1)[1].split("-")])
+          for runtime in reversed(ios):
+              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          ')
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator is available on this runner."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Testing on simulator $udid"
           xcodebuild test \
             -project FinaTrack.xcodeproj -scheme FinaTrack \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+            -destination "id=$udid" \
             -resultBundlePath "$RUNNER_TEMP/FinaTrack.xcresult" \
             CODE_SIGNING_ALLOWED=NO
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
