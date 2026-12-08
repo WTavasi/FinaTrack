@@ -201,11 +201,9 @@ and real sign in are the next big steps.
 FinaTrack is being rebuilt in SwiftUI as a secure, Kenya-first home for every account:
 M-Pesa, banks, SACCOs, investments and more, with live prices and multi-currency support.
 
-| To | Read |
-| --- | --- |
-| Understand the design, security and data decisions | [Design document](docs/design/DESIGN.md) |
-| See why each security choice was made | [Architecture Decision Records](docs/adr/README.md) |
-| Contribute safely | [Rules for contributors](AGENTS.md) |
+The design document, architecture decision records (ADRs), threat models and contributor
+rules are kept privately and are not part of this repository. Comments such as `ADR-0009` in
+the code refer to those records.
 
 The new app lives in [`ios/`](ios), the backend services in [`backend/`](backend) and local
 infrastructure in [`infra/`](infra). To run the backend zones locally (Docker required):

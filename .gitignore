@@ -21,3 +21,10 @@ node_modules/
 
 # macOS
 .DS_Store
+
+# Decision documents stay on this computer only (not pushed to GitHub):
+# contributor rules, architecture decisions, the design document and threat models.
+/AGENTS.md
+/docs/adr/
+/docs/design/DESIGN.md
+/docs/security/threat-models/

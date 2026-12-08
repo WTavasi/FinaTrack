@@ -11,6 +11,5 @@
 /infra/                           @WTavasi
 /.github/                         @WTavasi
 /.semgrep.yml                     @WTavasi
-/docs/adr/                        @WTavasi
 /docs/security/                   @WTavasi
 /docs/compliance/                 @WTavasi
