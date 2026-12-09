@@ -23,7 +23,7 @@ export const mailMessage = z.discriminatedUnion('template', [
     to,
     name,
     deviceName: name,
-    method: z.enum(['recovery-code', 'email']),
+    method: z.enum(['recovery-code', 'email', 'device']),
   }),
 ]);
 

@@ -1,13 +1,16 @@
 import Foundation
 import Observation
 
-/// Account recovery (DESIGN.md §5.5, ADR-0027). Two paths, each a few server calls bound to this
-/// device's key; the server keeps the progress for 30 minutes, so going back means starting over.
-/// Either path ends signed in on this device, which starts its 24-hour cooling-off.
+/// Account recovery (DESIGN.md §5.5, ADR-0027, ADR-0028). Three paths, each a few server calls
+/// bound to this device's key; the server keeps the progress for a short while (30 minutes, or
+/// 10 for an approval), so going back means starting over. Every path ends signed in on this
+/// device, which starts its 24-hour cooling-off.
 @MainActor
 @Observable
 final class RecoveryFlow {
     enum Method: Equatable, Sendable {
+        /// New phone: the password here, approved from a device that is already signed in.
+        case otherDevice
         /// Lost authenticator: a recovery code and the password, then a new authenticator.
         case recoveryCode
         /// Forgotten password: a code sent by email and an authenticator code, then a new password.
@@ -15,7 +18,7 @@ final class RecoveryFlow {
     }
 
     enum Step: Equatable {
-        case details, newAuthenticator, emailCodes, newPassword
+        case details, newAuthenticator, emailCodes, newPassword, awaitingApproval
     }
 
     let method: Method
@@ -27,6 +30,8 @@ final class RecoveryFlow {
     var password = ""
     var recoveryCode = ""
     private(set) var totp: TotpSetup?
+    /// Approval path: the code to type on the other device.
+    private(set) var approvalCode: String?
     private var recoveryId: String?
 
     private let session: AppSession
@@ -42,6 +47,8 @@ final class RecoveryFlow {
             SignUpFlow.looksLikeEmail(email) && !password.isEmpty && Self.normalisedRecoveryCode(recoveryCode) != nil
         case .email:
             SignUpFlow.looksLikeEmail(email)
+        case .otherDevice:
+            SignUpFlow.looksLikeEmail(email) && !password.isEmpty
         }
     }
 
@@ -107,9 +114,38 @@ final class RecoveryFlow {
         }
     }
 
+    // MARK: Approval from another device
+
+    func submitApprovalDetails() async {
+        await run(.approvalDetails) { api in
+            try self.prepareDeviceKey()
+            let started = try await api.startDeviceRecovery(RecoverWithDeviceRequest(
+                email: self.normalisedEmail, password: self.password, deviceName: SignUpFlow.deviceName()
+            ))
+            self.password = ""
+            self.recoveryId = started.recoveryId
+            self.approvalCode = started.approvalCode
+            self.step = .awaitingApproval
+        }
+    }
+
+    /// Asked when the person taps Continue; there is no polling.
+    func checkApproval() async {
+        guard let recoveryId else { return startOver() }
+        await run(.approvalWait) { api in
+            let status = try await api.completeDeviceRecovery(recoveryId: recoveryId)
+            if status.approved, let token = status.sessionToken {
+                self.finish(token: token)
+            } else {
+                self.message = String(localized: "Not approved yet. Enter the code on your other device, then tap Continue.")
+            }
+        }
+    }
+
     func startOver() {
         recoveryId = nil
         totp = nil
+        approvalCode = nil
         password = ""
         recoveryCode = ""
         message = nil
@@ -126,6 +162,7 @@ final class RecoveryFlow {
     private func finish(token: String) {
         recoveryId = nil
         totp = nil
+        approvalCode = nil
         session.didSignIn(token: token)
     }
 

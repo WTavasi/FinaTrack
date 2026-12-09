@@ -1,7 +1,10 @@
 import type {
   CodeRecoveryStarted,
+  DeviceRecoveryStarted,
+  DeviceRecoveryStatus,
   DeviceSummary,
   RecoverCodeStart,
+  RecoverDeviceStart,
   RecoveryStarted,
   Profile,
   RecoveryCodes,
@@ -58,6 +61,8 @@ const MAX_STEP_UP_FAILURES = 5;
 const RECOVERY_TTL_S = 30 * 60;
 const MAX_RECOVERY_STARTS = 3;
 const RECOVERY_STARTS_WINDOW_S = 24 * 60 * 60;
+// ADR-0028.
+const APPROVAL_TTL_S = 10 * 60;
 
 type Stage = 'email' | 'password' | 'totp' | 'confirm';
 
@@ -70,25 +75,31 @@ interface SignupState {
   readonly attempts: number;
 }
 
-type RecoveryStage = 'confirm-authenticator' | 'email' | 'password';
+type RecoveryStage = 'confirm-authenticator' | 'email' | 'password' | 'awaiting-approval' | 'approved';
 
 interface RecoveryState {
   /** Null when the email has no active account: every later step fails. */
   readonly userId: string | null;
   readonly emailLookup: string;
   readonly deviceKey: string;
-  readonly method: 'recovery-code' | 'email';
+  readonly method: 'recovery-code' | 'email' | 'device';
   readonly stage: RecoveryStage;
   readonly attempts: number;
   /** Code path: the recovery code to spend, and the new TOTP secret (crypto-layer ciphertext). */
   readonly recoveryCodeId?: string;
   readonly newTotpSecret?: string;
-  /** Email path: keyed hash of the emailed code. */
+  /** Email path: keyed hash of the emailed code. Approval path: of the code the new device shows. */
   readonly codeHash?: string;
+  /** Approval path: the new device's name (crypto-layer ciphertext), when it asked, and who approved. */
+  readonly deviceName?: string;
+  readonly requestedAt?: string;
+  readonly approvedBy?: string;
 }
 
 const signupKey = (id: string) => `identity:signup:${id}`;
 const recoveryKey = (id: string) => `identity:recovery:${id}`;
+/** ADR-0028: the one open approval request of an account. */
+const approvalKey = (userId: string) => `identity:recovery-approval:${userId}`;
 const recoveryStartsKey = (emailLookup: string) => `identity:recovery-starts:${emailLookup}`;
 const failuresKey = (emailLookup: string) => `identity:sign-in-failures:${emailLookup}`;
 const stepUpFailuresKey = (tokenHash: string) => `identity:step-up-failures:${tokenHash}`;
@@ -307,24 +318,10 @@ export class AuthService {
    */
   async startCodeRecovery(input: RecoverCodeStart, deviceKey: string): Promise<CodeRecoveryStarted> {
     if (!isDevicePublicKey(deviceKey)) throw new AppError('unauthenticated', 'device_key_invalid');
-    const emailLookup = await keyedHash(input.email, 'email-lookup');
-    await this.requireRecoveryStartsLeft(emailLookup);
-    const key = failuresKey(emailLookup);
-    const failures = Number((await redisCall(() => this.redis.get(key))) ?? 0);
-    const user = await this.db.user.findUnique({
-      where: { emailLookup },
-      select: { id: true, status: true, preferredName: true },
-    });
-    const active = user?.status === 'active' ? user : null;
-    const credential = active
-      ? await this.db.passwordCredential.findUnique({ where: { userId: active.id }, select: { argon2idHash: true } })
-      : null;
-
-    const passwordOk = await verifyPassword(input.password, credential?.argon2idHash ?? null);
-    const locked = failures >= MAX_SIGN_IN_FAILURES;
+    const { emailLookup, key, failures, active, passed, locked } = await this.checkRecoveryPassword(input.email, input.password);
     const codeHash = await keyedHash(input.recoveryCode, 'recovery-code');
     const code =
-      active && passwordOk && !locked
+      active && passed
         ? await this.db.recoveryCode.findFirst({ where: { userId: active.id, codeHash, usedAt: null }, select: { id: true } })
         : null;
     const deviceFree = code ? await this.deviceKeyUnused(deviceKey) : false;
@@ -452,6 +449,103 @@ export class AuthService {
     });
   }
 
+  /**
+   * ADR-0028, new device: email and password, checked exactly like the code path. Nothing
+   * changes yet: the answer is a 6-digit code for the person to type on a settled device. An
+   * account has one open request; a new one replaces it.
+   */
+  async startDeviceRecovery(input: RecoverDeviceStart, deviceKey: string): Promise<DeviceRecoveryStarted> {
+    if (!isDevicePublicKey(deviceKey)) throw new AppError('unauthenticated', 'device_key_invalid');
+    const { emailLookup, key, failures, active, passed, locked } = await this.checkRecoveryPassword(input.email, input.password);
+    const deviceFree = active && passed ? await this.deviceKeyUnused(deviceKey) : false;
+    if (!active || !deviceFree) {
+      await this.recordSignInFailure(key, failures, active, input.email);
+      throw new AppError('unauthenticated', locked ? 'recovery_locked' : 'recovery_failed');
+    }
+
+    const recoveryId = randomToken(32);
+    const approvalCode = randomDigits(6);
+    await this.saveRecovery(
+      recoveryId,
+      {
+        userId: active.id,
+        emailLookup,
+        deviceKey,
+        method: 'device',
+        stage: 'awaiting-approval',
+        attempts: 0,
+        codeHash: await keyedHash(`${recoveryId}:${approvalCode}`, 'approval-code'),
+        deviceName: JSON.stringify(await encryptField(input.deviceName, field('devices', 'name', active.id))),
+        requestedAt: new Date().toISOString(),
+      },
+      false,
+      APPROVAL_TTL_S,
+    );
+    const previous = await redisCall(async () => {
+      const id = await this.redis.get(approvalKey(active.id));
+      await this.redis.set(approvalKey(active.id), recoveryId, { expiration: { type: 'EX', value: APPROVAL_TTL_S } });
+      return id;
+    });
+    if (previous !== null && previous !== recoveryId) await redisCall(() => this.redis.del(recoveryKey(previous)));
+    await this.countRecoveryStart(emailLookup);
+    await this.audit.record('recovery.device_requested', 'success', active.id);
+    return { recoveryId, approvalCode };
+  }
+
+  /**
+   * ADR-0028, new device: asked when the person taps Continue. Until a settled device approves,
+   * the answer is "not yet". Then the device (in cooling-off) and its session are created, in one
+   * transaction that also checks the approving device is still active.
+   */
+  async completeDeviceRecovery(recoveryId: string, deviceKey: string): Promise<DeviceRecoveryStatus> {
+    const state = await this.recoveryAt(recoveryId, 'device', ['awaiting-approval', 'approved'], deviceKey);
+    if (state.stage !== 'approved') return { approved: false };
+    const userId = this.recoveringUser(state);
+    const approvedBy = state.approvedBy;
+    if (!state.deviceName || !approvedBy) throw new AppError('validation_failed', 'recovery_not_found');
+    const deviceName = await decryptField(JSON.parse(state.deviceName) as never, field('devices', 'name', userId));
+    const signedIn = await this.finishRecovery(recoveryId, state, deviceName, async (tx) => {
+      const approver = await tx.device.findFirst({ where: { id: approvedBy, userId, revokedAt: null }, select: { id: true } });
+      if (!approver) throw new AppError('unauthenticated', 'approver_removed');
+    });
+    return { approved: true, ...signedIn };
+  }
+
+  /**
+   * ADR-0028, a settled device of the same account: the code the new device shows. The app asks
+   * for Face ID or the app PIN first (the server cannot see that). Five wrong codes end the
+   * request.
+   */
+  async approveDevice(userId: string, token: string, code: string): Promise<void> {
+    const session = await this.currentSession(userId, token);
+    this.requireSettled(session);
+    const pending = await this.pendingApproval(userId);
+    if (!pending) {
+      await this.audit.record('recovery.device_approved', 'denied', userId);
+      throw new AppError('not_found', 'approval_not_found');
+    }
+    const { recoveryId, state } = pending;
+    if ((await keyedHash(`${recoveryId}:${code}`, 'approval-code')) !== state.codeHash) {
+      const attempts = state.attempts + 1;
+      if (attempts >= MAX_ATTEMPTS) await this.endApproval(userId, recoveryId);
+      else await this.saveRecovery(recoveryId, { ...state, attempts });
+      await this.audit.record('recovery.device_approved', 'failure', userId);
+      throw new AppError('validation_failed', 'approval_code_wrong');
+    }
+    await this.saveRecovery(recoveryId, { ...state, stage: 'approved', attempts: 0, approvedBy: session.deviceId });
+    await this.audit.record('recovery.device_approved', 'success', userId);
+  }
+
+  /** ADR-0028: any signed-in device may decline (it only takes access away). Idempotent. */
+  async declineDevice(userId: string, token: string): Promise<void> {
+    await this.currentSession(userId, token);
+    const pending = await this.pendingApproval(userId);
+    if (pending) {
+      await this.endApproval(userId, pending.recoveryId);
+      await this.audit.record('recovery.device_declined', 'success', userId);
+    }
+  }
+
   // ------------------------------------------------------------------ sessions
 
   /** ADR-0004: the session behind a token, or `unauthenticated` for anything not valid. */
@@ -541,9 +635,10 @@ export class AuthService {
   /** §14.8: the signed-in user's own devices and how many recovery codes are left. */
   async security(userId: string, token: string): Promise<SecurityOverview> {
     const session = await this.currentSession(userId, token);
-    const [devices, recoveryCodesRemaining] = await Promise.all([
+    const [devices, recoveryCodesRemaining, pending] = await Promise.all([
       this.db.device.findMany({ where: { userId, revokedAt: null }, orderBy: { createdAt: 'asc' } }),
       this.db.recoveryCode.count({ where: { userId, usedAt: null } }),
+      this.pendingApproval(userId),
     ]);
     const now = Date.now();
     const summaries: DeviceSummary[] = await Promise.all(
@@ -557,7 +652,14 @@ export class AuthService {
           device.coolingOffUntil && device.coolingOffUntil.getTime() > now ? device.coolingOffUntil.toISOString() : null,
       })),
     );
-    return { devices: summaries, recoveryCodesRemaining };
+    const approvalRequest =
+      pending?.state.deviceName && pending.state.requestedAt
+        ? {
+            deviceName: await decryptField(JSON.parse(pending.state.deviceName) as never, field('devices', 'name', userId)),
+            requestedAt: pending.state.requestedAt,
+          }
+        : null;
+    return { devices: summaries, recoveryCodesRemaining, approvalRequest };
   }
 
   /**
@@ -763,9 +865,52 @@ export class AuthService {
       await this.redis.del(recoveryKey(recoveryId));
       await this.redis.del(failuresKey(state.emailLookup));
     });
+    if (state.method === 'device') await this.endApproval(userId, recoveryId);
     await this.mail.send({ template: 'recovery-used', ...(await this.owner(userId)), deviceName, method: state.method });
-    await this.audit.record(`recovery.${state.method === 'email' ? 'email' : 'code'}_completed`, 'success', userId);
+    const event = { 'recovery-code': 'code', email: 'email', device: 'device' }[state.method];
+    await this.audit.record(`recovery.${event}_completed`, 'success', userId);
     return { sessionToken: session.token, expiresAt: session.row.expiresAt.toISOString() };
+  }
+
+  /**
+   * The first step of the code and approval paths, checked like sign-in: the daily start limit,
+   * one Argon2id verification whatever happens, and the sign-in lockout. `passed` is true only
+   * for an active, unlocked account and the right password.
+   */
+  private async checkRecoveryPassword(email: string, password: string) {
+    const emailLookup = await keyedHash(email, 'email-lookup');
+    await this.requireRecoveryStartsLeft(emailLookup);
+    const key = failuresKey(emailLookup);
+    const failures = Number((await redisCall(() => this.redis.get(key))) ?? 0);
+    const user = await this.db.user.findUnique({
+      where: { emailLookup },
+      select: { id: true, status: true, preferredName: true },
+    });
+    const active = user?.status === 'active' ? user : null;
+    const credential = active
+      ? await this.db.passwordCredential.findUnique({ where: { userId: active.id }, select: { argon2idHash: true } })
+      : null;
+    const passwordOk = await verifyPassword(password, credential?.argon2idHash ?? null);
+    const locked = failures >= MAX_SIGN_IN_FAILURES;
+    return { emailLookup, key, failures, active, locked, passed: active !== null && passwordOk && !locked };
+  }
+
+  /** ADR-0028: the account's open approval request, if it is still waiting. */
+  private async pendingApproval(userId: string): Promise<{ recoveryId: string; state: RecoveryState } | null> {
+    const recoveryId = await redisCall(() => this.redis.get(approvalKey(userId)));
+    if (recoveryId === null) return null;
+    const raw = await redisCall(() => this.redis.get(recoveryKey(recoveryId)));
+    const state = raw === null ? null : (JSON.parse(raw) as RecoveryState);
+    if (!state || state.userId !== userId || state.method !== 'device' || state.stage !== 'awaiting-approval') return null;
+    return { recoveryId, state };
+  }
+
+  /** Removes an approval request and, if it is still the account's open one, the pointer to it. */
+  private async endApproval(userId: string, recoveryId: string): Promise<void> {
+    await redisCall(async () => {
+      await this.redis.del(recoveryKey(recoveryId));
+      if ((await this.redis.get(approvalKey(userId))) === recoveryId) await this.redis.del(approvalKey(userId));
+    });
   }
 
   /** §9.4: at most 3 recoveries started per day per address, whether or not it has an account. */
@@ -792,23 +937,24 @@ export class AuthService {
   private async recoveryAt(
     recoveryId: string,
     method: RecoveryState['method'],
-    stage: RecoveryStage,
+    stages: RecoveryStage | RecoveryStage[],
     deviceKey: string,
   ): Promise<RecoveryState> {
     const raw = await redisCall(() => this.redis.get(recoveryKey(recoveryId)));
     const state = raw === null ? null : (JSON.parse(raw) as RecoveryState);
-    if (!state || state.deviceKey !== deviceKey || state.method !== method || state.stage !== stage) {
+    const allowed = Array.isArray(stages) ? stages : [stages];
+    if (!state || state.deviceKey !== deviceKey || state.method !== method || !allowed.includes(state.stage)) {
       throw new AppError('validation_failed', 'recovery_not_found');
     }
     return state;
   }
 
-  private async saveRecovery(recoveryId: string, state: RecoveryState, keepTtl = true): Promise<void> {
+  private async saveRecovery(recoveryId: string, state: RecoveryState, keepTtl = true, ttlS = RECOVERY_TTL_S): Promise<void> {
     const value = JSON.stringify(state);
     await redisCall(() =>
       keepTtl
         ? this.redis.set(recoveryKey(recoveryId), value, { condition: 'XX', expiration: 'KEEPTTL' })
-        : this.redis.set(recoveryKey(recoveryId), value, { expiration: { type: 'EX', value: RECOVERY_TTL_S } }),
+        : this.redis.set(recoveryKey(recoveryId), value, { expiration: { type: 'EX', value: ttlS } }),
     );
   }
 

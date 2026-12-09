@@ -7,6 +7,9 @@ nonisolated enum AuthMessages {
         case signIn, emailCode, password, authenticatorCode, general
         /// Recovery (ADR-0027): a recovery code with the password, or an emailed code with an authenticator code.
         case recoveryCode, recoveryEmailCode
+        /// Approval from another device (ADR-0028): the new device's password, its wait for
+        /// approval, and the code typed on the approving device.
+        case approvalDetails, approvalWait, approvalCode
     }
 
     static func text(for error: GatewayError, in context: Context) -> String {
@@ -21,6 +24,8 @@ nonisolated enum AuthMessages {
             return String(localized: "Confirm it's you to continue.")
         case .server("cooling_off"):
             return String(localized: "This device was added less than 24 hours ago. You can do this once 24 hours have passed.")
+        case .server("not_found") where context == .approvalCode:
+            return String(localized: "That request has ended. Start again on the new device.")
         case .server("not_found"):
             return String(localized: "That device is no longer on your account.")
         case .server("password_not_allowed"):
@@ -43,6 +48,10 @@ nonisolated enum AuthMessages {
         case .recoveryCode: String(localized: "Those details didn't match. Check your email, password and recovery code.")
         case .recoveryEmailCode:
             String(localized: "Those codes didn't match. Check the code in your email and use the newest code in your authenticator app.")
+        case .approvalDetails: String(localized: "Those details didn't match. Check your email and password.")
+        case .approvalWait:
+            String(localized: "This request has ended: it was declined, it expired, or the code was entered wrongly too often. Start over.")
+        case .approvalCode: String(localized: "That code didn't match the one on the new device.")
         }
     }
 }

@@ -107,6 +107,39 @@ export class AuthController {
     return this.forDevice(req, '/internal/recover/email/complete', 'recover.email-complete', parse(contract.recoverEmailComplete, body));
   }
 
+  // ADR-0028: approval from another device.
+
+  @Post('recover/device/start')
+  @DeviceSigned('device-key', DeviceSignatureGuard)
+  recoverDeviceStart(@Req() req: Request, @Body() body: unknown): Promise<contract.DeviceRecoveryStarted> {
+    return this.forDevice(req, '/internal/recover/device/start', 'recover.device-start', parse(contract.recoverDeviceStart, body));
+  }
+
+  @Post('recover/device/complete')
+  @DeviceSigned('device-key', DeviceSignatureGuard)
+  recoverDeviceComplete(@Req() req: Request, @Body() body: unknown): Promise<contract.DeviceRecoveryStatus> {
+    return this.forDevice(
+      req,
+      '/internal/recover/device/complete',
+      'recover.device-complete',
+      parse(contract.recoverDeviceComplete, body),
+    );
+  }
+
+  @Post('approvals/approve')
+  @HttpCode(204)
+  @DeviceSigned('session', DeviceSignatureGuard)
+  async approveDevice(@Req() req: Request, @Body() body: unknown): Promise<void> {
+    await this.forSession(req, 'POST', '/internal/approvals/approve', 'approvals.approve', parse(contract.approveDevice, body));
+  }
+
+  @Post('approvals/decline')
+  @HttpCode(204)
+  @DeviceSigned('session', DeviceSignatureGuard)
+  async declineDevice(@Req() req: Request): Promise<void> {
+    await this.forSession(req, 'POST', '/internal/approvals/decline', 'approvals.decline');
+  }
+
   @Post('sign-out')
   @HttpCode(204)
   @DeviceSigned('session', DeviceSignatureGuard)

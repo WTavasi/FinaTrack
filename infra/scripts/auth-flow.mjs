@@ -75,11 +75,14 @@ async function freshTotp(secret) {
 /** A code no step the server accepts (±1) would match. */
 const wrongTotp = (secret) => ['000000', '111111', '222222', '333333'].find((c) => ![-1, 0, 1].some((o) => totp(secret, o) === c));
 
-async function mailFor(address, subject) {
+/** The newest email to `address` with this subject (and containing `text`, if given). */
+async function mailFor(address, subject, text) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const list = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`)).json();
-    const found = list.messages?.find((m) => m.Subject === subject);
-    if (found) return (await (await fetch(`${MAILPIT}/api/v1/message/${found.ID}`)).json()).Text;
+    for (const found of list.messages?.filter((m) => m.Subject === subject) ?? []) {
+      const body = (await (await fetch(`${MAILPIT}/api/v1/message/${found.ID}`)).json()).Text;
+      if (text === undefined || body?.includes(text)) return body;
+    }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return null;
@@ -199,6 +202,7 @@ console.log('Recovery (§5.5, ADR-0027)');
 // Recovery steps share 10 requests a minute per IP address (§9.4), so this section makes 9;
 // the other refusals are covered by backend/test/unit/recovery.spec.ts.
 // Lost authenticator: a recovery code and the password, then a new authenticator.
+const recoveryWindowStart = Date.now();
 const lost = newDevice();
 r = await call(lost, 'POST', '/v1/recover/code/start', { email, password, recoveryCode: signupCodes[0] });
 const refusedRecovery = r.body?.error;
@@ -244,6 +248,34 @@ expect(r.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(r.body?.sessionToken ?? ''
 r = await call(newDevice(), 'POST', '/v1/sign-in', { email, password, totpCode: totp(secret), deviceName: 'Test iPhone' });
 expect(r.status === 401, 'the old password no longer works');
 password = newPassword;
+
+console.log('Recovery by approval from another device (ADR-0028)');
+// The steps above used 9 of the 10 recovery requests a minute, so wait for a fresh window.
+const wait = recoveryWindowStart + 61_000 - Date.now();
+if (wait > 0) {
+  console.log(`  (waiting ${Math.ceil(wait / 1000)} s for the recovery rate-limit window)`);
+  await new Promise((resolve) => setTimeout(resolve, wait));
+}
+const newPhone = newDevice();
+r = await call(newPhone, 'POST', '/v1/recover/device/start', { email, password, deviceName: 'Approved iPhone' });
+const approvalId = r.body?.recoveryId;
+const approvalCode = r.body?.approvalCode;
+expect(r.status === 201 && /^\d{6}$/.test(approvalCode ?? ''), 'the password starts a request and the new device gets a code to show');
+r = await call(newPhone, 'POST', '/v1/recover/device/complete', { recoveryId: approvalId });
+expect(r.status === 201 && r.body?.approved === false && r.body?.sessionToken === undefined, 'the new device waits until it is approved');
+r = await call(device, 'GET', '/v1/security', undefined, { token });
+expect(r.status === 200 && r.body?.approvalRequest?.deviceName === 'Approved iPhone', 'the older device sees the request');
+r = await call(device, 'POST', '/v1/approvals/approve', { code: approvalCode === '000000' ? '111111' : '000000' }, { token });
+expect(r.status === 400, 'a wrong code does not approve it');
+r = await call(device, 'POST', '/v1/approvals/approve', { code: approvalCode }, { token });
+expect(r.status === 204, 'the older device approves with the code the new one shows');
+r = await call(newPhone, 'POST', '/v1/recover/device/complete', { recoveryId: approvalId });
+const approvedToken = r.body?.sessionToken;
+expect(r.status === 201 && r.body?.approved === true && /^[A-Za-z0-9_-]{43}$/.test(approvedToken ?? ''), 'the new device is signed in');
+r = await call(newPhone, 'GET', '/v1/security', undefined, { token: approvedToken });
+const approvedEntry = r.body?.devices?.find((d) => d.current);
+expect(r.status === 200 && Date.parse(approvedEntry?.coolingOffUntil) > Date.now() + 23 * 3600_000 && r.body?.approvalRequest === null, 'it is in cooling-off and the request is closed');
+expect(Boolean(await mailFor(email, 'Your Jamo account was recovered', 'approved from another of your devices')), 'the owner is emailed');
 
 console.log('Sign-out (§5.6)');
 r = await call(device, 'POST', '/v1/sign-out', undefined, { token });
