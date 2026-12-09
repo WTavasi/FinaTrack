@@ -1,5 +1,8 @@
 import type {
+  CodeRecoveryStarted,
   DeviceSummary,
+  RecoverCodeStart,
+  RecoveryStarted,
   Profile,
   RecoveryCodes,
   ResolvedSession,
@@ -11,7 +14,7 @@ import type {
   SignupStarted,
   TotpSetup,
 } from '../../common/contracts/auth';
-import type { PrismaClient } from '../../common/db/prisma';
+import type { PrismaClient, TransactionClient } from '../../common/db/prisma';
 import { AppError } from '../../common/errors/app-error';
 import { type Redis, redisCall } from '../../common/redis/redis';
 import {
@@ -51,6 +54,10 @@ const LAST_USED_GRANULARITY_MS = 60 * 1000;
 const STEP_UP_FRESH_MS = 5 * 60 * 1000;
 const COOLING_OFF_MS = 24 * 60 * 60 * 1000;
 const MAX_STEP_UP_FAILURES = 5;
+// DESIGN.md §5.5, §9.4 and ADR-0027.
+const RECOVERY_TTL_S = 30 * 60;
+const MAX_RECOVERY_STARTS = 3;
+const RECOVERY_STARTS_WINDOW_S = 24 * 60 * 60;
 
 type Stage = 'email' | 'password' | 'totp' | 'confirm';
 
@@ -63,7 +70,26 @@ interface SignupState {
   readonly attempts: number;
 }
 
+type RecoveryStage = 'confirm-authenticator' | 'email' | 'password';
+
+interface RecoveryState {
+  /** Null when the email has no active account: every later step fails. */
+  readonly userId: string | null;
+  readonly emailLookup: string;
+  readonly deviceKey: string;
+  readonly method: 'recovery-code' | 'email';
+  readonly stage: RecoveryStage;
+  readonly attempts: number;
+  /** Code path: the recovery code to spend, and the new TOTP secret (crypto-layer ciphertext). */
+  readonly recoveryCodeId?: string;
+  readonly newTotpSecret?: string;
+  /** Email path: keyed hash of the emailed code. */
+  readonly codeHash?: string;
+}
+
 const signupKey = (id: string) => `identity:signup:${id}`;
+const recoveryKey = (id: string) => `identity:recovery:${id}`;
+const recoveryStartsKey = (emailLookup: string) => `identity:recovery-starts:${emailLookup}`;
 const failuresKey = (emailLookup: string) => `identity:sign-in-failures:${emailLookup}`;
 const stepUpFailuresKey = (tokenHash: string) => `identity:step-up-failures:${tokenHash}`;
 const field = (table: string, column: string, ownerId: string) => ({ table, column, ownerId });
@@ -271,6 +297,161 @@ export class AuthService {
     return { sessionToken: session.token, expiresAt: session.row.expiresAt.toISOString() };
   }
 
+
+  // ------------------------------------------------------------------ recovery (§5.5, ADR-0027)
+
+  /**
+   * Lost authenticator: a recovery code plus the password. Checked like sign-in (one Argon2id
+   * verification whatever happens, one generic error, the same per-account lockout). Nothing
+   * changes yet: the answer is a new authenticator to confirm, and the code is spent only then.
+   */
+  async startCodeRecovery(input: RecoverCodeStart, deviceKey: string): Promise<CodeRecoveryStarted> {
+    if (!isDevicePublicKey(deviceKey)) throw new AppError('unauthenticated', 'device_key_invalid');
+    const emailLookup = await keyedHash(input.email, 'email-lookup');
+    await this.requireRecoveryStartsLeft(emailLookup);
+    const key = failuresKey(emailLookup);
+    const failures = Number((await redisCall(() => this.redis.get(key))) ?? 0);
+    const user = await this.db.user.findUnique({
+      where: { emailLookup },
+      select: { id: true, status: true, preferredName: true },
+    });
+    const active = user?.status === 'active' ? user : null;
+    const credential = active
+      ? await this.db.passwordCredential.findUnique({ where: { userId: active.id }, select: { argon2idHash: true } })
+      : null;
+
+    const passwordOk = await verifyPassword(input.password, credential?.argon2idHash ?? null);
+    const locked = failures >= MAX_SIGN_IN_FAILURES;
+    const codeHash = await keyedHash(input.recoveryCode, 'recovery-code');
+    const code =
+      active && passwordOk && !locked
+        ? await this.db.recoveryCode.findFirst({ where: { userId: active.id, codeHash, usedAt: null }, select: { id: true } })
+        : null;
+    const deviceFree = code ? await this.deviceKeyUnused(deviceKey) : false;
+    if (!active || !code || !deviceFree) {
+      await this.recordSignInFailure(key, failures, active, input.email);
+      throw new AppError('unauthenticated', locked ? 'recovery_locked' : 'recovery_failed');
+    }
+
+    const setup = newTotpSecret(input.email);
+    const recoveryId = randomToken(32);
+    await this.saveRecovery(
+      recoveryId,
+      {
+        userId: active.id,
+        emailLookup,
+        deviceKey,
+        method: 'recovery-code',
+        stage: 'confirm-authenticator',
+        attempts: 0,
+        recoveryCodeId: code.id,
+        newTotpSecret: JSON.stringify(await encryptField(setup.secret, field('totp_factors', 'secret', active.id))),
+      },
+      false,
+    );
+    await this.countRecoveryStart(emailLookup);
+    await this.audit.record('recovery.code_checked', 'success', active.id);
+    return { recoveryId, ...setup };
+  }
+
+  /**
+   * The first code from the new authenticator finishes the code path. In one transaction: the
+   * recovery code is spent (only if still unused), the new secret replaces the old one, and the
+   * device and its session are created. The device starts in cooling-off.
+   */
+  async completeCodeRecovery(recoveryId: string, totpCode: string, deviceName: string, deviceKey: string): Promise<SignedIn> {
+    const state = await this.recoveryAt(recoveryId, 'recovery-code', 'confirm-authenticator', deviceKey);
+    const userId = this.recoveringUser(state);
+    if (!state.newTotpSecret || !state.recoveryCodeId) throw new AppError('validation_failed', 'recovery_not_found');
+    const secret = await decryptField(JSON.parse(state.newTotpSecret) as never, field('totp_factors', 'secret', userId));
+    const step = verifyTotp(secret, totpCode, null);
+    if (step === null) return this.failRecoveryAttempt(recoveryId, state, 'recovery.authenticator');
+
+    const recoveryCodeId = state.recoveryCodeId;
+    const newSecret = state.newTotpSecret;
+    return this.finishRecovery(recoveryId, state, deviceName, async (tx, now) => {
+      const spent = await tx.recoveryCode.updateMany({
+        where: { id: recoveryCodeId, userId, usedAt: null },
+        data: { usedAt: now },
+      });
+      if (spent.count !== 1) throw new AppError('unauthenticated', 'recovery_code_spent');
+      await tx.totpFactor.upsert({
+        where: { userId },
+        create: { userId, secret: newSecret, lastUsedStep: BigInt(step), confirmedAt: now },
+        update: { secret: newSecret, lastUsedStep: BigInt(step), confirmedAt: now },
+      });
+    });
+  }
+
+  /**
+   * Forgotten password: always answers the same way. Only an active account gets an email (with
+   * a 6-digit code); for any other address nothing is sent and every later step fails.
+   */
+  async startEmailRecovery(email: string, deviceKey: string): Promise<RecoveryStarted> {
+    if (!isDevicePublicKey(deviceKey)) throw new AppError('unauthenticated', 'device_key_invalid');
+    const emailLookup = await keyedHash(email, 'email-lookup');
+    await this.requireRecoveryStartsLeft(emailLookup);
+    const user = await this.db.user.findUnique({ where: { emailLookup }, select: { id: true, status: true, preferredName: true } });
+    const active = user?.status === 'active' ? user : null;
+    const recoveryId = randomToken(32);
+    const code = randomDigits(6);
+    await this.saveRecovery(
+      recoveryId,
+      {
+        userId: active?.id ?? null,
+        emailLookup,
+        deviceKey,
+        method: 'email',
+        stage: 'email',
+        attempts: 0,
+        codeHash: await keyedHash(`${recoveryId}:${code}`, 'email-code'),
+      },
+      false,
+    );
+    await this.countRecoveryStart(emailLookup);
+    if (active) {
+      const name = await decryptField(JSON.parse(active.preferredName) as never, field('users', 'preferred_name', active.id));
+      await this.mail.send({ template: 'recovery-code', to: email, name, code });
+    }
+    return { recoveryId };
+  }
+
+  /**
+   * The emailed code and a TOTP code, checked together: a wrong answer never says which part was
+   * wrong. The TOTP code is single-use, and wrong answers count towards the sign-in lockout.
+   */
+  async verifyEmailRecovery(recoveryId: string, code: string, totpCode: string, deviceKey: string): Promise<void> {
+    const state = await this.recoveryAt(recoveryId, 'email', 'email', deviceKey);
+    const key = failuresKey(state.emailLookup);
+    const failures = Number((await redisCall(() => this.redis.get(key))) ?? 0);
+    const locked = failures >= MAX_SIGN_IN_FAILURES;
+    const codeOk = (await keyedHash(`${recoveryId}:${code}`, 'email-code')) === state.codeHash;
+    const step = state.userId !== null && codeOk && !locked ? await this.checkTotp(state.userId, totpCode) : null;
+    const deviceFree = step !== null ? await this.deviceKeyUnused(deviceKey) : false;
+    const claimed = state.userId !== null && step !== null && deviceFree ? await this.claimTotpStep(state.userId, step) : false;
+    if (!claimed) {
+      const user = state.userId
+        ? await this.db.user.findFirst({ where: { id: state.userId, status: 'active' }, select: { id: true, preferredName: true } })
+        : null;
+      const to = user ? (await this.owner(user.id)).to : '';
+      await this.recordSignInFailure(key, failures, user, to);
+      return this.failRecoveryAttempt(recoveryId, state, 'recovery.email');
+    }
+    await this.saveRecovery(recoveryId, { ...state, stage: 'password', attempts: 0 });
+  }
+
+  /** A new password (same policy as sign-up) finishes the email path. */
+  async completeEmailRecovery(recoveryId: string, password: string, deviceName: string, deviceKey: string): Promise<SignedIn> {
+    const state = await this.recoveryAt(recoveryId, 'email', 'password', deviceKey);
+    const userId = this.recoveringUser(state);
+    if (checkNewPassword(password) !== null) throw new AppError('password_not_allowed', 'password_policy');
+    const argon2idHash = await hashPassword(password);
+    return this.finishRecovery(recoveryId, state, deviceName, async (tx, now) => {
+      const changed = await tx.passwordCredential.updateMany({ where: { userId }, data: { argon2idHash, updatedAt: now } });
+      if (changed.count !== 1) throw new AppError('unauthenticated', 'recovery_no_password');
+    });
+  }
+
   // ------------------------------------------------------------------ sessions
 
   /** ADR-0004: the session behind a token, or `unauthenticated` for anything not valid. */
@@ -380,18 +561,26 @@ export class AuthService {
   }
 
   /**
-   * §6.2: needs a fresh session. A device in cooling-off may remove only itself; a settled
-   * device may remove any of the user's devices. Another user's device is simply not found.
+   * §6.2: a device in cooling-off may remove only itself; a settled device may remove any of the
+   * user's devices. Needs a fresh session, except to cancel a device still in cooling-off
+   * (ADR-0027). Another user's device is simply not found.
    */
   async removeDevice(userId: string, token: string, deviceId: string): Promise<void> {
     const session = await this.currentSession(userId, token);
-    this.requireFresh(session);
     if (deviceId !== session.deviceId) this.requireSettled(session);
-    const target = await this.db.device.findFirst({ where: { id: deviceId, userId, revokedAt: null }, select: { name: true } });
+    const target = await this.db.device.findFirst({
+      where: { id: deviceId, userId, revokedAt: null },
+      select: { name: true, coolingOffUntil: true },
+    });
     if (!target) {
       await this.audit.record('device.removed', 'denied', userId);
       throw new AppError('not_found', 'device_not_found');
     }
+    // ADR-0027: a settled device may cancel a device still in cooling-off without step-up, so
+    // the owner can undo a recovery that replaced their authenticator. Anything else needs it.
+    const cancelsNewDevice =
+      deviceId !== session.deviceId && target.coolingOffUntil !== null && target.coolingOffUntil.getTime() > Date.now();
+    if (!cancelsNewDevice) this.requireFresh(session);
     await this.revokeDevice(userId, deviceId);
     const deviceName = await decryptField(JSON.parse(target.name) as never, field('devices', 'name', userId));
     await this.mail.send({ template: 'device-removed', ...(await this.owner(userId)), deviceName });
@@ -531,6 +720,104 @@ export class AuthService {
       await this.mail.send({ template: 'sign-in-locked', to: email, name });
     }
     await this.audit.record('auth.sign_in', 'failure', user?.id);
+  }
+
+  /** True if no device, on any account and revoked or not, has used this key (keys are single-account). */
+  private async deviceKeyUnused(deviceKey: string): Promise<boolean> {
+    return (await this.db.device.findUnique({ where: { publicKey: deviceKey }, select: { id: true } })) === null;
+  }
+
+  /**
+   * The end of every recovery path: the path's own change, then a new device in cooling-off and
+   * its session, all in one transaction (fail closed: nothing is half done). Then the lockout
+   * counter is cleared, the owner is emailed and the event is audited.
+   */
+  private async finishRecovery(
+    recoveryId: string,
+    state: RecoveryState,
+    deviceName: string,
+    change: (tx: TransactionClient, now: Date) => Promise<void>,
+  ): Promise<SignedIn> {
+    const userId = this.recoveringUser(state);
+    const session = await this.newSession();
+    const deviceId = randomId();
+    const name = JSON.stringify(await encryptField(deviceName, field('devices', 'name', userId)));
+    await this.db.$transaction(async (tx) => {
+      const now = new Date();
+      const user = await tx.user.findFirst({ where: { id: userId, status: 'active' }, select: { id: true } });
+      if (!user) throw new AppError('unauthenticated', 'recovery_user_inactive');
+      await change(tx, now);
+      await tx.device.create({
+        data: {
+          id: deviceId,
+          userId,
+          publicKey: state.deviceKey,
+          name,
+          lastSeenAt: now,
+          coolingOffUntil: new Date(now.getTime() + COOLING_OFF_MS),
+        },
+      });
+      await tx.session.create({ data: { ...session.row, userId, deviceId } });
+    });
+    await redisCall(async () => {
+      await this.redis.del(recoveryKey(recoveryId));
+      await this.redis.del(failuresKey(state.emailLookup));
+    });
+    await this.mail.send({ template: 'recovery-used', ...(await this.owner(userId)), deviceName, method: state.method });
+    await this.audit.record(`recovery.${state.method === 'email' ? 'email' : 'code'}_completed`, 'success', userId);
+    return { sessionToken: session.token, expiresAt: session.row.expiresAt.toISOString() };
+  }
+
+  /** §9.4: at most 3 recoveries started per day per address, whether or not it has an account. */
+  private async requireRecoveryStartsLeft(emailLookup: string): Promise<void> {
+    const starts = Number((await redisCall(() => this.redis.get(recoveryStartsKey(emailLookup)))) ?? 0);
+    if (starts >= MAX_RECOVERY_STARTS) {
+      await this.audit.record('recovery.start', 'denied');
+      throw new AppError('rate_limited', 'recovery_daily_limit');
+    }
+  }
+
+  private async countRecoveryStart(emailLookup: string): Promise<void> {
+    await redisCall(async () => {
+      await this.redis.incr(recoveryStartsKey(emailLookup));
+      await this.redis.expire(recoveryStartsKey(emailLookup), RECOVERY_STARTS_WINDOW_S, 'NX');
+    });
+  }
+
+  private recoveringUser(state: RecoveryState): string {
+    if (state.userId === null) throw new AppError('validation_failed', 'recovery_not_found');
+    return state.userId;
+  }
+
+  private async recoveryAt(
+    recoveryId: string,
+    method: RecoveryState['method'],
+    stage: RecoveryStage,
+    deviceKey: string,
+  ): Promise<RecoveryState> {
+    const raw = await redisCall(() => this.redis.get(recoveryKey(recoveryId)));
+    const state = raw === null ? null : (JSON.parse(raw) as RecoveryState);
+    if (!state || state.deviceKey !== deviceKey || state.method !== method || state.stage !== stage) {
+      throw new AppError('validation_failed', 'recovery_not_found');
+    }
+    return state;
+  }
+
+  private async saveRecovery(recoveryId: string, state: RecoveryState, keepTtl = true): Promise<void> {
+    const value = JSON.stringify(state);
+    await redisCall(() =>
+      keepTtl
+        ? this.redis.set(recoveryKey(recoveryId), value, { condition: 'XX', expiration: 'KEEPTTL' })
+        : this.redis.set(recoveryKey(recoveryId), value, { expiration: { type: 'EX', value: RECOVERY_TTL_S } }),
+    );
+  }
+
+  private async failRecoveryAttempt(recoveryId: string, state: RecoveryState, step: string): Promise<never> {
+    const attempts = state.attempts + 1;
+    if (attempts >= MAX_ATTEMPTS) await redisCall(() => this.redis.del(recoveryKey(recoveryId)));
+    else await this.saveRecovery(recoveryId, { ...state, attempts });
+    await this.audit.record(step, 'failure', state.userId ?? undefined);
+    throw new AppError('unauthenticated', `${step}_wrong`);
   }
 
   private realUser(state: SignupState): string {

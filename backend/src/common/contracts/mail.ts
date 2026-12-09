@@ -15,6 +15,16 @@ export const mailMessage = z.discriminatedUnion('template', [
   // DESIGN.md §5.4: the account email is told whenever a device or a factor changes.
   z.strictObject({ template: z.literal('device-removed'), to, name, deviceName: name }),
   z.strictObject({ template: z.literal('recovery-codes-changed'), to, name }),
+  // DESIGN.md §5.5 and ADR-0027: a code for the forgotten-password path, and the notice that
+  // recovery was used. Nothing is sent for an address with no account.
+  z.strictObject({ template: z.literal('recovery-code'), to, name, code: z.string().regex(/^\d{6}$/) }),
+  z.strictObject({
+    template: z.literal('recovery-used'),
+    to,
+    name,
+    deviceName: name,
+    method: z.enum(['recovery-code', 'email']),
+  }),
 ]);
 
 export type MailMessage = z.infer<typeof mailMessage>;

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// End-to-end check of sign-up, sign-in, step-up and devices through the running stack (DESIGN.md §5, ADR-0004,
+// End-to-end check of sign-up, sign-in, step-up, devices and recovery through the running stack (DESIGN.md §5, ADR-0004,
 // ADR-0026). Plays the iOS app: a P-256 device key signs every request. Reads the email code
 // from Mailpit. Synthetic data only; talks to 127.0.0.1 only. Exits non-zero on any failure.
 //
@@ -86,7 +86,7 @@ async function mailFor(address, subject) {
 }
 
 const email = `test-${randomUUID()}@example.com`;
-const password = `orange tractor ${randomUUID()}`;
+let password = `orange tractor ${randomUUID()}`;
 const device = newDevice();
 const profile = { email, preferredName: 'Amina', country: 'KE', locale: 'en-KE', displayCurrency: 'KES' };
 
@@ -114,7 +114,7 @@ r = await call(device, 'POST', '/v1/signup/password', { signupId, password });
 expect(r.status === 204, 'a strong password is accepted');
 
 r = await call(device, 'POST', '/v1/signup/totp', { signupId });
-const secret = r.body?.secret;
+let secret = r.body?.secret;
 expect(r.status === 201 && /^[A-Z2-7]{32}$/.test(secret ?? '') && r.body?.uri?.startsWith('otpauth://totp/'), 'authenticator secret and QR URI');
 r = await call(device, 'POST', '/v1/signup/complete', { signupId, totpCode: await freshTotp(secret), deviceName: 'Test iPhone' });
 expect(r.status === 201 && r.body?.recoveryCodes?.length === 10, 'sign-up completes with 10 recovery codes');
@@ -159,6 +159,7 @@ expect(
 );
 expect(r.body?.recoveryCodesRemaining === 10, '10 recovery codes remain');
 r = await call(device, 'POST', '/v1/recovery-codes', undefined, { token });
+const currentCodes = r.body?.recoveryCodes ?? [];
 expect(r.status === 201 && r.body?.recoveryCodes?.length === 10 && !r.body.recoveryCodes.some((c) => signupCodes.includes(c)), 'new recovery codes replace the old ones');
 expect(Boolean(await mailFor(email, 'New Jamo recovery codes')), 'the owner is emailed about new recovery codes');
 
@@ -193,6 +194,56 @@ r = await call(tablet, 'POST', '/v1/devices/remove', { deviceId: tabletId }, { t
 expect(r.status === 204, 'a device in cooling-off can remove itself');
 r = await call(tablet, 'GET', '/v1/me', undefined, { token: tabletToken });
 expect(r.status === 401, 'and is signed out');
+
+console.log('Recovery (§5.5, ADR-0027)');
+// Recovery steps share 10 requests a minute per IP address (§9.4), so this section makes 9;
+// the other refusals are covered by backend/test/unit/recovery.spec.ts.
+// Lost authenticator: a recovery code and the password, then a new authenticator.
+const lost = newDevice();
+r = await call(lost, 'POST', '/v1/recover/code/start', { email, password, recoveryCode: signupCodes[0] });
+const refusedRecovery = r.body?.error;
+expect(r.status === 401, 'a replaced recovery code is refused');
+r = await call(lost, 'POST', '/v1/recover/code/start', { email, password: `${password}x`, recoveryCode: currentCodes[0] });
+expect(r.status === 401 && r.body?.error?.message === refusedRecovery?.message, 'a wrong password gets the same error');
+r = await call(lost, 'POST', '/v1/recover/code/start', { email, password, recoveryCode: currentCodes[0] });
+const newSecret = r.body?.secret;
+const codeRecoveryId = r.body?.recoveryId;
+expect(r.status === 201 && /^[A-Z2-7]{32}$/.test(newSecret ?? '') && newSecret !== secret, 'a recovery code and the password start recovery with a new authenticator');
+r = await call(stranger, 'POST', '/v1/recover/code/complete', { recoveryId: codeRecoveryId, totpCode: totp(newSecret), deviceName: 'Stranger' });
+expect(r.status === 400, 'another device cannot finish this recovery');
+r = await call(lost, 'POST', '/v1/recover/code/complete', { recoveryId: codeRecoveryId, totpCode: await freshTotp(newSecret), deviceName: 'Recovered iPhone' });
+const lostToken = r.body?.sessionToken;
+expect(r.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(lostToken ?? ''), 'the first code from the new authenticator finishes recovery');
+expect(Boolean(await mailFor(email, 'Your Jamo account was recovered')), 'the owner is emailed that recovery was used');
+r = await call(lost, 'GET', '/v1/security', undefined, { token: lostToken });
+const lostEntry = r.body?.devices?.find((d) => d.current);
+expect(r.status === 200 && Date.parse(lostEntry?.coolingOffUntil) > Date.now() + 23 * 3600_000 && r.body?.recoveryCodesRemaining === 9, 'the recovered device is in cooling-off and the code is spent');
+r = await call(newDevice(), 'POST', '/v1/sign-in', { email, password, totpCode: totp(secret), deviceName: 'Test iPhone' });
+expect(r.status === 401, 'the old authenticator no longer works');
+r = await call(device, 'POST', '/v1/devices/remove', { deviceId: lostEntry?.id }, { token });
+expect(r.status === 204, 'an older device cancels the recovered device');
+r = await call(lost, 'GET', '/v1/me', undefined, { token: lostToken });
+expect(r.status === 401, 'and it is signed out');
+secret = newSecret;
+
+// Forgotten password: an emailed code and an authenticator code, then a new password.
+const forgot = newDevice();
+r = await call(forgot, 'POST', '/v1/recover/email/start', { email });
+const emailRecoveryId = r.body?.recoveryId;
+expect(r.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(emailRecoveryId ?? ''), 'email recovery starts');
+const recoveryMail = await mailFor(email, 'Your Jamo recovery code');
+const recoveryCode = recoveryMail?.match(/reset your password is (\d{6})/)?.[1];
+expect(Boolean(recoveryCode) && !/https?:/.test(recoveryMail ?? ''), 'a 6-digit code arrives by email, with no link');
+r = await call(forgot, 'POST', '/v1/recover/email/verify', { recoveryId: emailRecoveryId, code: recoveryCode === '000000' ? '111111' : '000000', totpCode: totp(secret) });
+expect(r.status === 401, 'a wrong emailed code is refused');
+r = await call(forgot, 'POST', '/v1/recover/email/verify', { recoveryId: emailRecoveryId, code: recoveryCode, totpCode: await freshTotp(secret) });
+expect(r.status === 204, 'the emailed code and an authenticator code verify');
+const newPassword = `violet harbour ${randomUUID()}`;
+r = await call(forgot, 'POST', '/v1/recover/email/complete', { recoveryId: emailRecoveryId, password: newPassword, deviceName: 'Forgot iPhone' });
+expect(r.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(r.body?.sessionToken ?? ''), 'a new password finishes recovery');
+r = await call(newDevice(), 'POST', '/v1/sign-in', { email, password, totpCode: totp(secret), deviceName: 'Test iPhone' });
+expect(r.status === 401, 'the old password no longer works');
+password = newPassword;
 
 console.log('Sign-out (§5.6)');
 r = await call(device, 'POST', '/v1/sign-out', undefined, { token });

@@ -31,3 +31,5 @@ export function createPrisma(role: ServiceDbRole, env: NodeJS.ProcessEnv = proce
 }
 
 export type { PrismaClient } from '../../generated/prisma/client';
+/** The client handed to an interactive `$transaction` callback. */
+export type { TransactionClient } from '../../generated/prisma/internal/prismaNamespace';

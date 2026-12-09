@@ -25,13 +25,16 @@ const SIGNATURE = /^[A-Za-z0-9_-]{60,120}$/;
 const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/;
 // §9.4. Sign-in is 10 per minute per IP. Sign-up takes 6–7 requests, so its steps share a
 // separate 30 per minute; it cannot be used to guess passwords (there is no account yet).
+// Recovery checks passwords and codes, so its steps are as strict as sign-in (ADR-0027).
 const LIMITS = {
   signIn: { group: 'sign-in-ip', limit: 10, windowS: 60 },
   signUp: { group: 'sign-up-ip', limit: 30, windowS: 60 },
+  recovery: { group: 'recovery-ip', limit: 10, windowS: 60 },
   session: { group: 'api-ip', limit: 600, windowS: 60 },
   perSession: { group: 'api-session', limit: 300, windowS: 60 },
 } as const;
 const SIGN_IN_PATH = '/v1/sign-in';
+const RECOVERY_PREFIX = '/v1/recover/';
 
 export interface VerifiedRequest {
   readonly deviceKey: string;
@@ -68,7 +71,14 @@ export class DeviceSignatureGuard implements CanActivate {
     if (mode !== 'device-key' && mode !== 'session') throw new AppError('unauthenticated', 'signing_mode_unknown');
     const req = context.switchToHttp().getRequest<WithVerified>();
 
-    const ipLimit = mode === 'session' ? LIMITS.session : req.path === SIGN_IN_PATH ? LIMITS.signIn : LIMITS.signUp;
+    const ipLimit =
+      mode === 'session'
+        ? LIMITS.session
+        : req.path === SIGN_IN_PATH
+          ? LIMITS.signIn
+          : req.path.startsWith(RECOVERY_PREFIX)
+            ? LIMITS.recovery
+            : LIMITS.signUp;
     const ip = req.socket.remoteAddress ?? 'unknown';
     if (!(await this.edge.withinLimit(ipLimit.group, await keyedHash(ip, 'rate-limit'), ipLimit.limit, ipLimit.windowS))) {
       throw new AppError('rate_limited', 'ip_limit');

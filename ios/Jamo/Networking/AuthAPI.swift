@@ -71,6 +71,44 @@ nonisolated struct SecurityOverview: Decodable, Equatable, Sendable {
 
 nonisolated struct RecoveryCodes: Decodable, Sendable { let recoveryCodes: [String] }
 
+// Account recovery (DESIGN.md §5.5, ADR-0027). Signed with this device's key; no session.
+
+nonisolated struct RecoverWithCodeRequest: Encodable, Sendable {
+    let email: String
+    let password: String
+    let recoveryCode: String
+}
+
+/// The code path's answer: the recovery to finish and the new authenticator to set up.
+nonisolated struct CodeRecoveryStarted: Decodable, Sendable {
+    let recoveryId: String
+    let secret: String
+    let uri: String
+
+    var totp: TotpSetup { TotpSetup(secret: secret, uri: uri) }
+}
+
+nonisolated struct RecoveryStarted: Decodable, Sendable { let recoveryId: String }
+nonisolated struct RecoverEmailRequest: Encodable, Sendable { let email: String }
+
+nonisolated struct RecoverCompleteCodeRequest: Encodable, Sendable {
+    let recoveryId: String
+    let totpCode: String
+    let deviceName: String
+}
+
+nonisolated struct RecoverVerifyEmailRequest: Encodable, Sendable {
+    let recoveryId: String
+    let code: String
+    let totpCode: String
+}
+
+nonisolated struct RecoverCompleteEmailRequest: Encodable, Sendable {
+    let recoveryId: String
+    let password: String
+    let deviceName: String
+}
+
 nonisolated struct AuthAPI: Sendable {
     let client: GatewayClient
 
@@ -123,5 +161,25 @@ nonisolated struct AuthAPI: Sendable {
 
     func newRecoveryCodes(token: String) async throws(GatewayError) -> RecoveryCodes {
         try await client.post("/v1/recovery-codes", auth: .session(token: token))
+    }
+
+    func startCodeRecovery(_ request: RecoverWithCodeRequest) async throws(GatewayError) -> CodeRecoveryStarted {
+        try await client.post("/v1/recover/code/start", body: request, auth: .deviceKey)
+    }
+
+    func completeCodeRecovery(_ request: RecoverCompleteCodeRequest) async throws(GatewayError) -> SignedIn {
+        try await client.post("/v1/recover/code/complete", body: request, auth: .deviceKey)
+    }
+
+    func startEmailRecovery(email: String) async throws(GatewayError) -> RecoveryStarted {
+        try await client.post("/v1/recover/email/start", body: RecoverEmailRequest(email: email), auth: .deviceKey)
+    }
+
+    func verifyEmailRecovery(_ request: RecoverVerifyEmailRequest) async throws(GatewayError) {
+        try await client.post("/v1/recover/email/verify", body: request, auth: .deviceKey)
+    }
+
+    func completeEmailRecovery(_ request: RecoverCompleteEmailRequest) async throws(GatewayError) -> SignedIn {
+        try await client.post("/v1/recover/email/complete", body: request, auth: .deviceKey)
     }
 }
