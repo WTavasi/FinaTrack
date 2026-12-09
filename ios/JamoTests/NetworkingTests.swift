@@ -117,9 +117,9 @@ final class GatewayStub: URLProtocol {
         case "/v1/recover/code/start":
             guard body.contains(#""password":"\#(Self.rightPassword)""#), body.contains(#""recoveryCode":"abcde-fghjk""#)
             else { return respond(401, refused) }
-            let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
-            let uri = "otpauth://totp/Jamo:a?secret=\(secret)&issuer=Jamo"
-            respond(201, Data(#"{"recoveryId":"rid","secret":"\#(secret)","uri":"\#(uri)"}"#.utf8))
+            let key = Self.placeholderAuthenticatorKey
+            let uri = "otpauth://totp/Jamo:a?secret=\(key)&issuer=Jamo"
+            respond(201, Data(#"{"recoveryId":"rid","secret":"\#(key)","uri":"\#(uri)"}"#.utf8))
         case "/v1/recover/email/start":
             respond(201, Data(#"{"recoveryId":"rid"}"#.utf8))
         case "/v1/recover/email/verify":
@@ -131,6 +131,9 @@ final class GatewayStub: URLProtocol {
         }
     }
 
+    /// Shaped like a 160-bit base32 authenticator key but plainly not one, so no secret-looking
+    /// literal sits in the repository (the Semgrep secrets rule in CI).
+    static let placeholderAuthenticatorKey = String(repeating: "A", count: 32)
     static let rightPassword = "right password phrase"
     static let recoveredToken = "recovered-token"
     static let freshToken = "fresh-token"
