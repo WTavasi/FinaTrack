@@ -46,7 +46,7 @@ export function table(rows: Row[]) {
     count: ({ where }: { where: Where }) => settle(() => rows.filter((r) => matches(r, where)).length),
     create: ({ data }: { data: Row }) =>
       settle(() => {
-        rows.push({ revokedAt: null, ...data });
+        rows.push({ revokedAt: null, createdAt: new Date(), ...data });
         return data;
       }),
     createMany: ({ data }: { data: Row[] }) =>

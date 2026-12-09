@@ -57,7 +57,9 @@ export function render(message: MailMessage): RenderedMail {
         text: `Hi ${message.name},\n\nYour account was recovered on "${message.deviceName}" ${
           message.method === 'recovery-code'
             ? 'with a recovery code and your password. A new authenticator replaced the old one'
-            : 'with an emailed code and your authenticator. Your password was changed'
+            : message.method === 'email'
+              ? 'with an emailed code and your authenticator. Your password was changed'
+              : 'with your password, approved from another of your devices'
         }. For the next 24 hours that device cannot change your security settings. If this was not you, remove it from Security in the app on another device.\n— Jamo`,
       };
   }

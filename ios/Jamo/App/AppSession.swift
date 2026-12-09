@@ -126,6 +126,25 @@ final class AppSession {
         }
     }
 
+    /// ADR-0028: the app lock again before approving another device. The same PIN counter as
+    /// unlocking, so five wrong PINs sign this phone out.
+    func confirmPin(_ pin: String) -> PinCheck {
+        let result: PinCheck
+        do {
+            result = try CryptoLayer.checkPin(pin, keychain: keychain)
+        } catch {
+            result = .lockedOut
+        }
+        if result == .lockedOut { Task { await signOut(reason: .tooManyPinAttempts) } }
+        return result
+    }
+
+    /// ADR-0028: Face ID instead of the PIN, if it is turned on. False for anything but a match.
+    func confirmWithBiometrics(reason: String) async -> Bool {
+        guard faceIDEnabled else { return false }
+        return await Biometrics.authenticate(reason: reason)
+    }
+
     func didEnterBackground(at date: Date = .now) {
         backgroundedAt = date
     }

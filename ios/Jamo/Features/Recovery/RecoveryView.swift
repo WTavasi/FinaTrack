@@ -9,6 +9,21 @@ struct RecoveryChoiceView: View {
         List {
             Section {
                 NavigationLink {
+                    RecoveryView(method: .otherDevice, session: session)
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            Text("I'm signed in on another device")
+                            Text("Use your password here, then approve this phone from the other device.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "iphone")
+                    }
+                }
+                .accessibilityIdentifier("recover-with-device")
+                NavigationLink {
                     RecoveryView(method: .recoveryCode, session: session)
                 } label: {
                     Label {
@@ -40,7 +55,7 @@ struct RecoveryChoiceView: View {
                 .accessibilityIdentifier("recover-with-email")
             } footer: {
                 Text("""
-                Either way, this phone can't change security settings for 24 hours, and your other devices \
+                Whichever you choose, this phone can't change security settings for 24 hours, and your other devices \
                 can remove it. If you have lost your password, authenticator and recovery codes, Jamo can't \
                 recover the account yet.
                 """)
@@ -51,7 +66,7 @@ struct RecoveryChoiceView: View {
     }
 }
 
-/// One recovery path, one step per screen (ADR-0027).
+/// One recovery path, one step per screen (ADR-0027, ADR-0028).
 struct RecoveryView: View {
     @State private var flow: RecoveryFlow
 
@@ -65,7 +80,12 @@ struct RecoveryView: View {
                 VStack(alignment: .leading, spacing: Spacing.xl) {
                     switch flow.step {
                     case .details:
-                        if flow.method == .recoveryCode { CodeDetailsStep(flow: flow) } else { EmailStep(flow: flow) }
+                        switch flow.method {
+                        case .otherDevice: ApprovalDetailsStep(flow: flow)
+                        case .recoveryCode: CodeDetailsStep(flow: flow)
+                        case .email: EmailStep(flow: flow)
+                        }
+                    case .awaitingApproval: AwaitingApprovalStep(flow: flow)
                     case .newAuthenticator: NewAuthenticatorStep(flow: flow)
                     case .emailCodes: EmailCodesStep(flow: flow)
                     case .newPassword: NewPasswordStep(flow: flow)
@@ -87,6 +107,63 @@ struct RecoveryView: View {
             }
         }
         .animation(.default, value: flow.step)
+    }
+}
+
+// MARK: Approval from another device
+
+private struct ApprovalDetailsStep: View {
+    @Bindable var flow: RecoveryFlow
+
+    var body: some View {
+        StepHeader(
+            title: "Approve from another device",
+            detail: "Enter your email and password. Then you'll approve this phone from a device that's already signed in to Jamo."
+        )
+        VStack(spacing: Spacing.m) {
+            TextField("Email", text: $flow.email)
+                .textContentType(.username)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("recover-email")
+            SecureField("Password", text: $flow.password)
+                .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("recover-password")
+        }
+        .textFieldStyle(.roundedBorder)
+        .autocorrectionDisabled()
+        PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
+            Task { await flow.submitApprovalDetails() }
+        }
+    }
+}
+
+private struct AwaitingApprovalStep: View {
+    let flow: RecoveryFlow
+
+    var body: some View {
+        StepHeader(
+            title: "Approve this phone",
+            detail: """
+            On your other device, open Jamo, go to Profile, then Security Centre, and enter this code. \
+            The device must have been on your account for at least 24 hours. The code expires in 10 minutes.
+            """
+        )
+        if let code = flow.approvalCode {
+            Text(verbatim: "\(code.prefix(3)) \(code.suffix(3))")
+                .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Spacing.l)
+                .background(.quaternary, in: .rect(cornerRadius: Radius.tile))
+                .accessibilityLabel(Text("Code \(code.map(String.init).joined(separator: " "))"))
+                .accessibilityIdentifier("approval-code")
+        }
+        Text("Once you've entered it there, tap Continue here.")
+            .font(.callout)
+        PrimaryButton(title: "Continue", isBusy: flow.isBusy) {
+            Task { await flow.checkApproval() }
+        }
     }
 }
 

@@ -87,6 +87,35 @@ final class SecurityCentre {
         return nil
     }
 
+    /// ADR-0028: the code shown on the new device, after the app lock was passed again. Returns
+    /// a message for the sheet, or nil once approved.
+    func approve(code: String) async -> String? {
+        do {
+            try await session.withSession { api, token throws(GatewayError) in
+                try await api.approveDevice(token: token, code: code)
+            }
+        } catch {
+            return AuthMessages.text(for: error, in: .approvalCode)
+        }
+        await load()
+        return nil
+    }
+
+    /// ADR-0028: any signed-in device may decline a request.
+    func decline() async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await session.withSession { api, token throws(GatewayError) in
+                try await api.declineDevice(token: token)
+            }
+            await load()
+        } catch {
+            message = AuthMessages.text(for: error, in: .general)
+        }
+    }
+
     private func run(_ action: Action) async throws(GatewayError) {
         switch action {
         case .remove(let device):

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Jamo
 
-// Account recovery (DESIGN.md §5.5, ADR-0027), against GatewayStub.
+// Account recovery (DESIGN.md §5.5, ADR-0027, ADR-0028), against GatewayStub.
 
 @MainActor
 @Suite("Account recovery")
@@ -95,6 +95,57 @@ struct RecoveryTests {
 
         await flow.submitNewPassword("a brand new long passphrase")
         #expect(session.sessionToken() == GatewayStub.recoveredToken)
+    }
+
+    @Test("Another device: the password here, then a code to show; signed in once it is approved")
+    func approvalPath() async throws {
+        let keychain = Keychain.scratch()
+        defer { try? keychain.deleteAll() }
+        let session = try makeSession(keychain)
+        let flow = RecoveryFlow(method: .otherDevice, session: session)
+        flow.email = "approved@example.com"
+        flow.password = GatewayStub.rightPassword
+        #expect(flow.detailsAreValid)
+
+        await flow.submitApprovalDetails()
+        #expect(flow.message == nil)
+        #expect(flow.step == .awaitingApproval)
+        #expect(flow.approvalCode == GatewayStub.approvalCode)
+        #expect(flow.password.isEmpty)
+
+        await flow.checkApproval()
+        #expect(session.sessionToken() == GatewayStub.recoveredToken)
+        #expect(flow.approvalCode == nil)
+    }
+
+    @Test("Until the other device approves, Continue says so and nothing changes")
+    func approvalWaits() async throws {
+        let keychain = Keychain.scratch()
+        defer { try? keychain.deleteAll() }
+        let session = try makeSession(keychain)
+        let flow = RecoveryFlow(method: .otherDevice, session: session)
+        flow.email = "amina@example.com"
+        flow.password = GatewayStub.rightPassword
+        await flow.submitApprovalDetails()
+
+        await flow.checkApproval()
+        #expect(flow.step == .awaitingApproval)
+        #expect(flow.message != nil)
+        #expect(session.sessionToken() == nil)
+    }
+
+    @Test("A wrong password does not start an approval request", .tags(.failClosed))
+    func approvalRefused() async throws {
+        let keychain = Keychain.scratch()
+        defer { try? keychain.deleteAll() }
+        let flow = RecoveryFlow(method: .otherDevice, session: try makeSession(keychain))
+        flow.email = "amina@example.com"
+        flow.password = "not the password"
+
+        await flow.submitApprovalDetails()
+        #expect(flow.step == .details)
+        #expect(flow.approvalCode == nil)
+        #expect(flow.message == AuthMessages.text(for: .unauthenticated, in: .approvalDetails))
     }
 
     @Test("Starting over forgets the recovery")

@@ -114,6 +114,35 @@ export class AuthController {
     return this.auth.completeEmailRecovery(input.recoveryId, input.password, input.deviceName, deviceKey(key));
   }
 
+  // ADR-0028: approval from another device. The new device signs with its key; the approving
+  // device uses its session.
+
+  @Post('recover/device/start')
+  @ServiceCall('gateway', 'recover.device-start')
+  recoverDeviceStart(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.DeviceRecoveryStarted> {
+    return this.auth.startDeviceRecovery(parse(contract.recoverDeviceStart, body), deviceKey(key));
+  }
+
+  @Post('recover/device/complete')
+  @ServiceCall('gateway', 'recover.device-complete')
+  recoverDeviceComplete(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.DeviceRecoveryStatus> {
+    return this.auth.completeDeviceRecovery(parse(contract.recoverDeviceComplete, body).recoveryId, deviceKey(key));
+  }
+
+  @Post('approvals/approve')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'approvals.approve')
+  async approveDevice(@Req() req: Request, @Body() body: unknown, @Headers('x-session-token') token: unknown): Promise<void> {
+    await this.auth.approveDevice(userId(req), sessionToken(token), parse(contract.approveDevice, body).code);
+  }
+
+  @Post('approvals/decline')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'approvals.decline')
+  async declineDevice(@Req() req: Request, @Headers('x-session-token') token: unknown): Promise<void> {
+    await this.auth.declineDevice(userId(req), sessionToken(token));
+  }
+
   @Post('sessions/resolve')
   @ServiceCall('gateway', 'sessions.resolve')
   resolve(@Headers('x-session-token') token: unknown): Promise<contract.ResolvedSession> {

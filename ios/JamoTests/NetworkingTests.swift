@@ -77,7 +77,8 @@ final class GatewayStub: URLProtocol {
             respond(502, Data("<html>bad gateway</html>".utf8))
         case "/v1/empty-ok":
             respond(204, Data())
-        case "/v1/step-up", "/v1/security", "/v1/recovery-codes", "/v1/devices/remove":
+        case "/v1/step-up", "/v1/security", "/v1/recovery-codes", "/v1/devices/remove", "/v1/approvals/approve",
+             "/v1/approvals/decline":
             securityRoute(url.path)
         case let path where path.hasPrefix("/v1/recover/"):
             recoveryRoute(path)
@@ -99,6 +100,8 @@ final class GatewayStub: URLProtocol {
             respond(200, Data(Self.overviewJSON.utf8))
         case "/v1/recovery-codes":
             respond(403, Data(#"{"error":{"code":"step_up_required"}}"#.utf8))
+        case "/v1/approvals/approve", "/v1/approvals/decline":
+            approvalRoute(path)
         default:
             respond(403, Data(#"{"error":{"code":"cooling_off"}}"#.utf8))
         }
@@ -127,7 +130,7 @@ final class GatewayStub: URLProtocol {
         case "/v1/recover/code/complete", "/v1/recover/email/complete":
             respond(201, signedIn)
         default:
-            respond(404, Data(#"{"error":{"code":"not_found"}}"#.utf8))
+            deviceRecoveryRoute(path, body: body)
         }
     }
 
@@ -145,10 +148,11 @@ final class GatewayStub: URLProtocol {
        "lastSeenAt":"2026-12-07T08:00:00Z","current":false,"coolingOffUntil":null},
       {"id":"22222222-2222-4222-8222-222222222222","name":"New phone","addedAt":"2026-12-08T07:00:00.000Z",
        "lastSeenAt":"2026-12-08T07:00:00.000Z","current":true,"coolingOffUntil":"2099-12-09T07:00:00.000Z"}
-    ],"recoveryCodesRemaining":9}
+    ],"recoveryCodesRemaining":9,
+    "approvalRequest":{"deviceName":"Amina's new iPhone","requestedAt":"2026-12-09T08:00:00.000Z"}}
     """#
 
-    private func respond(_ status: Int, _ data: Data) {
+    func respond(_ status: Int, _ data: Data) {
         guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -156,7 +160,7 @@ final class GatewayStub: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    private static func body(of request: URLRequest) -> Data {
+    static func body(of request: URLRequest) -> Data {
         if let body = request.httpBody { return body }
         guard let stream = request.httpBodyStream else { return Data() }
         stream.open()
