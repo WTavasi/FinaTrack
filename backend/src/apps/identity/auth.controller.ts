@@ -78,6 +78,71 @@ export class AuthController {
     return this.auth.signIn(parse(contract.signIn, body), deviceKey(key));
   }
 
+  // DESIGN.md §5.5 and ADR-0027: recovery. No session; signed with the new device's key.
+
+  @Post('recover/code/start')
+  @ServiceCall('gateway', 'recover.code-start')
+  recoverCodeStart(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.CodeRecoveryStarted> {
+    return this.auth.startCodeRecovery(parse(contract.recoverCodeStart, body), deviceKey(key));
+  }
+
+  @Post('recover/code/complete')
+  @ServiceCall('gateway', 'recover.code-complete')
+  recoverCodeComplete(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.SignedIn> {
+    const input = parse(contract.recoverCodeComplete, body);
+    return this.auth.completeCodeRecovery(input.recoveryId, input.totpCode, input.deviceName, deviceKey(key));
+  }
+
+  @Post('recover/email/start')
+  @ServiceCall('gateway', 'recover.email-start')
+  recoverEmailStart(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.RecoveryStarted> {
+    return this.auth.startEmailRecovery(parse(contract.recoverEmailStart, body).email, deviceKey(key));
+  }
+
+  @Post('recover/email/verify')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'recover.email-verify')
+  async recoverEmailVerify(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<void> {
+    const input = parse(contract.recoverEmailVerify, body);
+    await this.auth.verifyEmailRecovery(input.recoveryId, input.code, input.totpCode, deviceKey(key));
+  }
+
+  @Post('recover/email/complete')
+  @ServiceCall('gateway', 'recover.email-complete')
+  recoverEmailComplete(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.SignedIn> {
+    const input = parse(contract.recoverEmailComplete, body);
+    return this.auth.completeEmailRecovery(input.recoveryId, input.password, input.deviceName, deviceKey(key));
+  }
+
+  // ADR-0028: approval from another device. The new device signs with its key; the approving
+  // device uses its session.
+
+  @Post('recover/device/start')
+  @ServiceCall('gateway', 'recover.device-start')
+  recoverDeviceStart(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.DeviceRecoveryStarted> {
+    return this.auth.startDeviceRecovery(parse(contract.recoverDeviceStart, body), deviceKey(key));
+  }
+
+  @Post('recover/device/complete')
+  @ServiceCall('gateway', 'recover.device-complete')
+  recoverDeviceComplete(@Body() body: unknown, @Headers('x-device-key') key: unknown): Promise<contract.DeviceRecoveryStatus> {
+    return this.auth.completeDeviceRecovery(parse(contract.recoverDeviceComplete, body).recoveryId, deviceKey(key));
+  }
+
+  @Post('approvals/approve')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'approvals.approve')
+  async approveDevice(@Req() req: Request, @Body() body: unknown, @Headers('x-session-token') token: unknown): Promise<void> {
+    await this.auth.approveDevice(userId(req), sessionToken(token), parse(contract.approveDevice, body).code);
+  }
+
+  @Post('approvals/decline')
+  @HttpCode(204)
+  @ServiceCall('gateway', 'approvals.decline')
+  async declineDevice(@Req() req: Request, @Headers('x-session-token') token: unknown): Promise<void> {
+    await this.auth.declineDevice(userId(req), sessionToken(token));
+  }
+
   @Post('sessions/resolve')
   @ServiceCall('gateway', 'sessions.resolve')
   resolve(@Headers('x-session-token') token: unknown): Promise<contract.ResolvedSession> {

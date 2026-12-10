@@ -41,6 +41,11 @@ struct SignInView: View {
                         .frame(maxWidth: .infinity)
                     FormMessage(text: message)
                     PrimaryButton(title: "Sign in", isBusy: isBusy, isEnabled: canSubmit) { submit() }
+                    NavigationLink("Can't sign in?") {
+                        RecoveryChoiceView(session: session)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum)
+                    .accessibilityIdentifier("signin-recover")
                 }
                 .padding(.horizontal, Spacing.screenMargin(for: proxy.size.width))
                 .padding(.vertical, Spacing.l)

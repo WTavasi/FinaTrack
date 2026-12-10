@@ -72,6 +72,33 @@ struct SecurityCentreTests {
         #expect(model.newCodes == nil)
     }
 
+    @Test("A sign-in request is shown; only the code the new device shows approves it (ADR-0028)")
+    func approval() async throws {
+        let keychain = Keychain.scratch()
+        defer { try? keychain.deleteAll() }
+        let model = SecurityCentre(session: try makeSession(keychain, token: GatewayStub.freshToken))
+        await model.load()
+        #expect(model.overview?.approvalRequest?.deviceName == "Amina's new iPhone")
+
+        #expect(await model.approve(code: "000000") == AuthMessages.text(for: .server("validation_failed"), in: .approvalCode))
+        #expect(await model.approve(code: GatewayStub.approvalCode) == nil)
+        await model.decline()
+        #expect(model.message == nil)
+    }
+
+    @Test("Approving asks for the app lock again: the PIN, with the same attempt counter", .tags(.failClosed))
+    func approvalNeedsPin() async throws {
+        let keychain = Keychain.scratch()
+        defer { try? keychain.deleteAll() }
+        let session = try makeSession(keychain, token: GatewayStub.freshToken)
+        try CryptoLayer.setPin("482915", keychain: keychain)
+
+        #expect(session.confirmPin("111111") == .wrong(remaining: 4))
+        #expect(session.confirmPin("482915") == .correct)
+        // Face ID is off, so it never stands in for the PIN.
+        #expect(await session.confirmWithBiometrics(reason: "test") == false)
+    }
+
     @Test("A refused removal shows a plain message and keeps the device signed in")
     func coolingOffRefusal() async throws {
         let keychain = Keychain.scratch()
@@ -116,5 +143,11 @@ struct SecurityMessageTests {
         let text = AuthMessages.text(for: .server(code), in: .general)
         #expect(!text.contains(code))
         #expect(text != AuthMessages.text(for: .unexpected, in: .general))
+    }
+
+    @Test("An approval that has ended says so, not that a device is missing")
+    func approvalEnded() {
+        #expect(AuthMessages.text(for: .server("not_found"), in: .approvalCode)
+            != AuthMessages.text(for: .server("not_found"), in: .general))
     }
 }

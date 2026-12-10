@@ -4,6 +4,7 @@ import SwiftUI
 /// app lock. "Freeze Jamo" and passkeys come later.
 struct SecurityCentreView: View {
     @State private var model: SecurityCentre
+    @State private var approving: ApprovalRequest?
     private let session: AppSession
 
     init(session: AppSession) {
@@ -13,6 +14,7 @@ struct SecurityCentreView: View {
 
     var body: some View {
         List {
+            approvalSection
             statusSection
             methodsSection
             devicesSection
@@ -26,12 +28,52 @@ struct SecurityCentreView: View {
         .sheet(item: $model.stepUpFor) { action in
             StepUpSheet(reason: reason(for: action)) { code in await model.confirmStepUp(code: code) }
         }
+        .sheet(item: $approving) { request in
+            ApproveDeviceSheet(session: session, deviceName: request.deviceName) { code in await model.approve(code: code) }
+        }
         .sheet(isPresented: Binding(get: { model.newCodes != nil }, set: { if !$0 { model.newCodes = nil } })) {
             NewRecoveryCodesSheet(codes: model.newCodes ?? [])
         }
     }
 
     // MARK: Sections
+
+    /// ADR-0028: a new device asking to be approved from this one.
+    @ViewBuilder private var approvalSection: some View {
+        if let request = model.overview?.approvalRequest {
+            let coolingOff = model.isCoolingOff(model.thisDevice)
+            Section {
+                Label {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        Text("\"\(request.deviceName)\" wants to sign in")
+                        Text("Asked \(request.requestedAt, format: .relative(presentation: .named))")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "iphone").foregroundStyle(.orange)
+                }
+                .privacySensitive()
+                Button("Approve…") { approving = request }
+                    .disabled(model.isBusy || coolingOff)
+                    .accessibilityIdentifier("approval-approve")
+                Button("Decline", role: .destructive) { Task { await model.decline() } }
+                    .disabled(model.isBusy)
+                    .accessibilityIdentifier("approval-decline")
+            } header: {
+                Text("Sign-in request")
+            } footer: {
+                if coolingOff {
+                    Text("This device was added less than 24 hours ago, so it can't approve. Use an older device, or decline.")
+                } else {
+                    Text("""
+                    Approve only if you're signing in on that device yourself. You'll confirm it's you, then enter \
+                    the code it shows.
+                    """)
+                }
+            }
+        }
+    }
 
     private var statusSection: some View {
         Section {
@@ -201,6 +243,9 @@ private struct DeviceDetailView: View {
                     Text("This device was added less than 24 hours ago, so it can only remove itself.")
                 } else if let message = model.message {
                     Text(message).foregroundStyle(.red)
+                } else if !device.current && model.isCoolingOff(device) {
+                    // ADR-0027: cancelling a new device needs no authenticator code.
+                    Text("It was added less than 24 hours ago, so you can remove it without your authenticator code.")
                 } else {
                     Text("It will need a password and authenticator code to sign in again.")
                 }
@@ -212,6 +257,95 @@ private struct DeviceDetailView: View {
 
     private var confirmTitle: LocalizedStringKey {
         device.current ? "Sign out and remove this device?" : "Sign out \"\(device.name)\"?"
+    }
+}
+
+// MARK: - Approving a new device
+
+/// ADR-0028: the app lock again (Face ID or the PIN), then the code the new device shows. The
+/// server checks the code and that this device is settled; the app lock is checked here.
+private struct ApproveDeviceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let session: AppSession
+    let deviceName: String
+    /// Returns a message to show, or nil once approved.
+    let approve: (String) async -> String?
+
+    @State private var confirmed = false
+    @State private var pin = ""
+    @State private var code = ""
+    @State private var message: String?
+    @State private var isBusy = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
+                    if confirmed {
+                        StepHeader(title: "Enter the code", detail: "Type the 6-digit code shown on \"\(deviceName)\".")
+                        DigitsField(text: $code, accessibilityLabel: "Code from the new device") { submit() }
+                            .frame(maxWidth: .infinity)
+                        FormMessage(text: message)
+                        PrimaryButton(title: "Approve", isBusy: isBusy, isEnabled: code.count == 6) { submit() }
+                    } else {
+                        StepHeader(title: "Confirm it's you", detail: "Enter your Jamo PIN before approving \"\(deviceName)\".")
+                        DigitsField(text: $pin, concealed: true, accessibilityLabel: "PIN") { checkPin() }
+                            .frame(maxWidth: .infinity)
+                        FormMessage(text: message)
+                        if session.faceIDEnabled {
+                            Button("Use Face ID", systemImage: "faceid") { Task { await useFaceID() } }
+                        }
+                    }
+                }
+                .padding(Spacing.xl)
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .interactiveDismissDisabled(isBusy)
+        .task { await useFaceID() }
+    }
+
+    private func useFaceID() async {
+        guard !confirmed, session.faceIDEnabled else { return }
+        if await session.confirmWithBiometrics(reason: String(localized: "Approve a new device")) {
+            message = nil
+            confirmed = true
+        }
+    }
+
+    private func checkPin() {
+        let entered = pin
+        pin = ""
+        switch session.confirmPin(entered) {
+        case .correct:
+            message = nil
+            confirmed = true
+        case .lockedOut:
+            dismiss()
+        case let .wrong(remaining):
+            message = remaining == 1
+                ? String(localized: "Wrong PIN. One try left before you're signed out.")
+                : String(localized: "Wrong PIN. \(remaining) tries left.")
+        }
+    }
+
+    private func submit() {
+        guard !isBusy, code.count == 6 else { return }
+        isBusy = true
+        Task {
+            message = await approve(code)
+            isBusy = false
+            if message == nil {
+                dismiss()
+            } else {
+                code = ""
+            }
+        }
     }
 }
 

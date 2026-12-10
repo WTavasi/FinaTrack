@@ -77,8 +77,11 @@ final class GatewayStub: URLProtocol {
             respond(502, Data("<html>bad gateway</html>".utf8))
         case "/v1/empty-ok":
             respond(204, Data())
-        case "/v1/step-up", "/v1/security", "/v1/recovery-codes", "/v1/devices/remove":
+        case "/v1/step-up", "/v1/security", "/v1/recovery-codes", "/v1/devices/remove", "/v1/approvals/approve",
+             "/v1/approvals/decline":
             securityRoute(url.path)
+        case let path where path.hasPrefix("/v1/recover/"):
+            recoveryRoute(path)
         default:
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
         }
@@ -97,11 +100,45 @@ final class GatewayStub: URLProtocol {
             respond(200, Data(Self.overviewJSON.utf8))
         case "/v1/recovery-codes":
             respond(403, Data(#"{"error":{"code":"step_up_required"}}"#.utf8))
+        case "/v1/approvals/approve", "/v1/approvals/decline":
+            approvalRoute(path)
         default:
             respond(403, Data(#"{"error":{"code":"cooling_off"}}"#.utf8))
         }
     }
 
+    /// Recovery routes (ADR-0027): signed with the device key, never a session. The stub accepts
+    /// `rightPassword` and the authenticator code `123456`; anything else is refused.
+    private func recoveryRoute(_ path: String) {
+        guard request.value(forHTTPHeaderField: "x-jamo-device-key") != nil,
+              request.value(forHTTPHeaderField: "authorization") == nil
+        else { return respond(401, Data(#"{"error":{"code":"unauthenticated"}}"#.utf8)) }
+        let body = String(bytes: Self.body(of: request), encoding: .utf8) ?? ""
+        let refused = Data(#"{"error":{"code":"unauthenticated"}}"#.utf8)
+        let signedIn = Data(#"{"sessionToken":"\#(Self.recoveredToken)","expiresAt":"2026-12-30T10:00:00.000Z"}"#.utf8)
+        switch path {
+        case "/v1/recover/code/start":
+            guard body.contains(#""password":"\#(Self.rightPassword)""#), body.contains(#""recoveryCode":"abcde-fghjk""#)
+            else { return respond(401, refused) }
+            let key = Self.placeholderAuthenticatorKey
+            let uri = "otpauth://totp/Jamo:a?secret=\(key)&issuer=Jamo"
+            respond(201, Data(#"{"recoveryId":"rid","secret":"\#(key)","uri":"\#(uri)"}"#.utf8))
+        case "/v1/recover/email/start":
+            respond(201, Data(#"{"recoveryId":"rid"}"#.utf8))
+        case "/v1/recover/email/verify":
+            if body.contains(#""totpCode":"123456""#) { respond(204, Data()) } else { respond(401, refused) }
+        case "/v1/recover/code/complete", "/v1/recover/email/complete":
+            respond(201, signedIn)
+        default:
+            deviceRecoveryRoute(path, body: body)
+        }
+    }
+
+    /// Shaped like a 160-bit base32 authenticator key but plainly not one, so no secret-looking
+    /// literal sits in the repository (the Semgrep secrets rule in CI).
+    static let placeholderAuthenticatorKey = String(repeating: "A", count: 32)
+    static let rightPassword = "right password phrase"
+    static let recoveredToken = "recovered-token"
     static let freshToken = "fresh-token"
     static let rotatedToken = "rotated-token"
     /// This device is in cooling-off; the other one is older and settled.
@@ -111,10 +148,11 @@ final class GatewayStub: URLProtocol {
        "lastSeenAt":"2026-12-07T08:00:00Z","current":false,"coolingOffUntil":null},
       {"id":"22222222-2222-4222-8222-222222222222","name":"New phone","addedAt":"2026-12-08T07:00:00.000Z",
        "lastSeenAt":"2026-12-08T07:00:00.000Z","current":true,"coolingOffUntil":"2099-12-09T07:00:00.000Z"}
-    ],"recoveryCodesRemaining":9}
+    ],"recoveryCodesRemaining":9,
+    "approvalRequest":{"deviceName":"Amina's new iPhone","requestedAt":"2026-12-09T08:00:00.000Z"}}
     """#
 
-    private func respond(_ status: Int, _ data: Data) {
+    func respond(_ status: Int, _ data: Data) {
         guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -122,7 +160,7 @@ final class GatewayStub: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    private static func body(of request: URLRequest) -> Data {
+    static func body(of request: URLRequest) -> Data {
         if let body = request.httpBody { return body }
         guard let stream = request.httpBodyStream else { return Data() }
         stream.open()

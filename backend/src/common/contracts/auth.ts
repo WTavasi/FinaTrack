@@ -41,7 +41,25 @@ export const signIn = z.strictObject({ email, password, totpCode: sixDigits, dev
 export const stepUp = z.strictObject({ totpCode: sixDigits });
 export const removeDevice = z.strictObject({ deviceId: z.uuid() });
 
+// DESIGN.md §5.5 and ADR-0027: account recovery. A recovery code is 10 characters from the
+// crypto layer's alphabet, in two groups of five; the app sends it lowercase.
+export const recoveryId = signupId;
+const recoveryCode = z.string().regex(/^[0-9a-hjkmnp-tv-z]{5}-[0-9a-hjkmnp-tv-z]{5}$/);
+export const recoverCodeStart = z.strictObject({ email, password, recoveryCode });
+export const recoverCodeComplete = z.strictObject({ recoveryId, totpCode: sixDigits, deviceName });
+export const recoverEmailStart = z.strictObject({ email });
+export const recoverEmailVerify = z.strictObject({ recoveryId, code: sixDigits, totpCode: sixDigits });
+export const recoverEmailComplete = z.strictObject({ recoveryId, password, deviceName });
+
+// ADR-0028: approval from another device. The new device proves the password; a settled device
+// types the code the new device shows.
+export const recoverDeviceStart = z.strictObject({ email, password, deviceName });
+export const recoverDeviceComplete = z.strictObject({ recoveryId });
+export const approveDevice = z.strictObject({ code: sixDigits });
+
 export type SignupStart = z.infer<typeof signupStart>;
+export type RecoverCodeStart = z.infer<typeof recoverCodeStart>;
+export type RecoverDeviceStart = z.infer<typeof recoverDeviceStart>;
 export type SignIn = z.infer<typeof signIn>;
 
 export interface SignupStarted {
@@ -76,15 +94,33 @@ export interface DeviceSummary {
   /** Set while the device is in its 24-hour cooling-off (§5.4). */
   readonly coolingOffUntil: string | null;
 }
+/** A new device asking to be approved (ADR-0028). */
+export interface ApprovalRequest {
+  readonly deviceName: string;
+  readonly requestedAt: string;
+}
 /** What the Security Centre shows (§14.8). Only the signed-in user's own devices. */
 export interface SecurityOverview {
   readonly devices: readonly DeviceSummary[];
   readonly recoveryCodesRemaining: number;
+  readonly approvalRequest: ApprovalRequest | null;
 }
 export interface RecoveryCodes {
   /** Shown once; only keyed hashes are stored. The previous codes stop working. */
   readonly recoveryCodes: readonly string[];
 }
+
+export interface RecoveryStarted {
+  readonly recoveryId: string;
+}
+/** The code path: the new authenticator to set up (§5.5). */
+export interface CodeRecoveryStarted extends RecoveryStarted, TotpSetup {}
+/** The approval path: the code the new device shows, to be typed on a settled device. */
+export interface DeviceRecoveryStarted extends RecoveryStarted {
+  readonly approvalCode: string;
+}
+/** Not approved yet, or approved and signed in. */
+export type DeviceRecoveryStatus = { readonly approved: false } | ({ readonly approved: true } & SignedIn);
 
 /** Identity's answer when the gateway resolves a session token. */
 export interface ResolvedSession {

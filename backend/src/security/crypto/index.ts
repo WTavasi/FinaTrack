@@ -51,6 +51,7 @@ export type KeyedHashPurpose =
   | 'audit-actor'
   | 'recovery-code'
   | 'email-code'
+  | 'approval-code'
   | 'rate-limit';
 
 interface CryptoState {

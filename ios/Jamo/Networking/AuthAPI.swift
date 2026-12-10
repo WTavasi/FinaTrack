@@ -64,12 +64,83 @@ nonisolated struct DeviceSummary: Decodable, Equatable, Identifiable, Sendable {
     let coolingOffUntil: Date?
 }
 
+/// A new device asking to be approved from this one (ADR-0028).
+nonisolated struct ApprovalRequest: Decodable, Equatable, Identifiable, Sendable {
+    let deviceName: String
+    let requestedAt: Date
+
+    var id: Date { requestedAt }
+}
+
 nonisolated struct SecurityOverview: Decodable, Equatable, Sendable {
     let devices: [DeviceSummary]
     let recoveryCodesRemaining: Int
+    let approvalRequest: ApprovalRequest?
 }
 
 nonisolated struct RecoveryCodes: Decodable, Sendable { let recoveryCodes: [String] }
+
+// Account recovery (DESIGN.md §5.5, ADR-0027). Signed with this device's key; no session.
+
+nonisolated struct RecoverWithCodeRequest: Encodable, Sendable {
+    let email: String
+    let password: String
+    let recoveryCode: String
+}
+
+/// The code path's answer: the recovery to finish and the new authenticator to set up.
+nonisolated struct CodeRecoveryStarted: Decodable, Sendable {
+    let recoveryId: String
+    let secret: String
+    let uri: String
+
+    var totp: TotpSetup { TotpSetup(secret: secret, uri: uri) }
+}
+
+nonisolated struct RecoveryStarted: Decodable, Sendable { let recoveryId: String }
+nonisolated struct RecoverEmailRequest: Encodable, Sendable { let email: String }
+
+nonisolated struct RecoverCompleteCodeRequest: Encodable, Sendable {
+    let recoveryId: String
+    let totpCode: String
+    let deviceName: String
+}
+
+nonisolated struct RecoverVerifyEmailRequest: Encodable, Sendable {
+    let recoveryId: String
+    let code: String
+    let totpCode: String
+}
+
+nonisolated struct RecoverCompleteEmailRequest: Encodable, Sendable {
+    let recoveryId: String
+    let password: String
+    let deviceName: String
+}
+
+// ADR-0028: approval from another device.
+
+nonisolated struct RecoverWithDeviceRequest: Encodable, Sendable {
+    let email: String
+    let password: String
+    let deviceName: String
+}
+
+nonisolated struct DeviceRecoveryStarted: Decodable, Sendable {
+    let recoveryId: String
+    /// Shown on this device, typed on the approving one.
+    let approvalCode: String
+}
+
+nonisolated struct RecoveryIdRequest: Encodable, Sendable { let recoveryId: String }
+
+/// Not approved yet, or approved with a session.
+nonisolated struct DeviceRecoveryStatus: Decodable, Sendable {
+    let approved: Bool
+    let sessionToken: String?
+}
+
+nonisolated struct ApproveDeviceRequest: Encodable, Sendable { let code: String }
 
 nonisolated struct AuthAPI: Sendable {
     let client: GatewayClient
@@ -123,5 +194,41 @@ nonisolated struct AuthAPI: Sendable {
 
     func newRecoveryCodes(token: String) async throws(GatewayError) -> RecoveryCodes {
         try await client.post("/v1/recovery-codes", auth: .session(token: token))
+    }
+
+    func startCodeRecovery(_ request: RecoverWithCodeRequest) async throws(GatewayError) -> CodeRecoveryStarted {
+        try await client.post("/v1/recover/code/start", body: request, auth: .deviceKey)
+    }
+
+    func completeCodeRecovery(_ request: RecoverCompleteCodeRequest) async throws(GatewayError) -> SignedIn {
+        try await client.post("/v1/recover/code/complete", body: request, auth: .deviceKey)
+    }
+
+    func startEmailRecovery(email: String) async throws(GatewayError) -> RecoveryStarted {
+        try await client.post("/v1/recover/email/start", body: RecoverEmailRequest(email: email), auth: .deviceKey)
+    }
+
+    func verifyEmailRecovery(_ request: RecoverVerifyEmailRequest) async throws(GatewayError) {
+        try await client.post("/v1/recover/email/verify", body: request, auth: .deviceKey)
+    }
+
+    func completeEmailRecovery(_ request: RecoverCompleteEmailRequest) async throws(GatewayError) -> SignedIn {
+        try await client.post("/v1/recover/email/complete", body: request, auth: .deviceKey)
+    }
+
+    func startDeviceRecovery(_ request: RecoverWithDeviceRequest) async throws(GatewayError) -> DeviceRecoveryStarted {
+        try await client.post("/v1/recover/device/start", body: request, auth: .deviceKey)
+    }
+
+    func completeDeviceRecovery(recoveryId: String) async throws(GatewayError) -> DeviceRecoveryStatus {
+        try await client.post("/v1/recover/device/complete", body: RecoveryIdRequest(recoveryId: recoveryId), auth: .deviceKey)
+    }
+
+    func approveDevice(token: String, code: String) async throws(GatewayError) {
+        try await client.post("/v1/approvals/approve", body: ApproveDeviceRequest(code: code), auth: .session(token: token))
+    }
+
+    func declineDevice(token: String) async throws(GatewayError) {
+        try await client.post("/v1/approvals/decline", auth: .session(token: token))
     }
 }
