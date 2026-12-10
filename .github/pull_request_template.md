@@ -9,7 +9,7 @@
 - [ ] Unit tests plus the DESIGN.md §16 security cases that apply (auth bypass, IDOR, injection, CSRF, SSRF, fail closed, logging)
 - [ ] `@purpose` and `@retention` on new fields; data inventory (§8.2) updated
 - [ ] Transfer register and DPIA updated if data leaves the system or new sensitive processing is added
-- [ ] Tap budget, Dynamic Type, Dark Mode, VoiceOver, Reduce Motion; English and Swahili strings
+- [ ] Tap budget, Dynamic Type, Dark Mode, VoiceOver, Reduce Motion; strings in the catalog
 - [ ] If `ios/` changed: iOS tests pass locally (Cmd + U, or `xcodebuild test`); CI does not run them
 - [ ] DESIGN.md and any new ADRs updated in this pull request
 

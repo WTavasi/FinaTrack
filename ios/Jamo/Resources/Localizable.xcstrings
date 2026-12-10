@@ -1,379 +1,224 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "Accounts": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Akaunti"
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
+    "\"%@\" wants to sign in" : {},
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
           }
         }
       }
     },
-    "Activity": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Shughuli"
-          }
-        }
-      }
+    "A long phrase is easiest to remember." : {},
+    "Accounts" : {},
+    "Active %@" : {},
+    "Activity" : {},
+    "Add an account to see everything you own in one place." : {},
+    "Added" : {},
+    "Afterwards, this phone can't change security settings for 24 hours, and your other devices can remove it. If you've lost your password, authenticator and recovery codes, Jamo can't recover the account yet." : {},
+    "All your money in one place." : {},
+    "App lock" : {},
+    "Appearance" : {},
+    "Approve" : {},
+    "Approve a new device" : {},
+    "Approve from another device" : {},
+    "Approve only if you're signing in on that device yourself. You'll confirm it's you, then enter the code it shows." : {},
+    "Approve this phone" : {},
+    "Approve…" : {},
+    "Asked %@" : {},
+    "Authenticator QR code" : {},
+    "Authenticator app" : {},
+    "Authenticator code" : {},
+    "Avoid repeated or sequential digits." : {},
+    "Can't reach Jamo right now. Try again in a moment." : {},
+    "Can't sign in?" : {},
+    "Cancel" : {},
+    "Check the details and try again." : {},
+    "Check your email" : {},
+    "Choose a PIN" : {},
+    "Choose a different password: use 12 or more characters, and avoid common passwords." : {},
+    "Choose a new password" : {},
+    "Code %@" : {},
+    "Code from the app" : {},
+    "Code from the email" : {},
+    "Code from the new device" : {},
+    "Codes left" : {},
+    "Coming soon." : {},
+    "Confirm" : {},
+    "Confirm PIN" : {},
+    "Confirm it's you" : {},
+    "Confirm it's you to continue." : {},
+    "Confirm password" : {},
+    "Continue" : {},
+    "Continue with email" : {},
+    "Cooling-off ends" : {},
+    "Copy codes" : {},
+    "Copy key" : {},
+    "Country" : {},
+    "Create a password" : {},
+    "Create an account" : {},
+    "Create your account" : {},
+    "Dark" : {},
+    "Decline" : {},
+    "Devices" : {},
+    "Display currency" : {},
+    "Done" : {},
+    "Each code works once. Your old authenticator stops working after this." : {},
+    "Email" : {},
+    "Email code" : {},
+    "Enter both codes" : {},
+    "Enter the code" : {},
+    "Enter your Jamo PIN before approving \"%@\"." : {},
+    "Enter your PIN" : {},
+    "Enter your PIN again" : {},
+    "Face ID" : {},
+    "Few recovery codes left. Get new ones below." : {},
+    "Find transactions, accounts, holdings and settings." : {},
+    "Get new codes" : {},
+    "Goals" : {},
+    "Good afternoon" : {},
+    "Good afternoon, %@" : {},
+    "Good evening" : {},
+    "Good evening, %@" : {},
+    "Good morning" : {},
+    "Good morning, %@" : {},
+    "Help" : {},
+    "Home" : {},
+    "I forgot my password" : {},
+    "I lost my authenticator" : {},
+    "I've entered the code" : {},
+    "I've saved my recovery codes" : {},
+    "If %@ has a Jamo account, we've sent it a code. It expires in 30 minutes." : {},
+    "Invest" : {},
+    "It replaces your old one once you confirm a code." : {},
+    "It was added less than 24 hours ago, so you can remove it without your authenticator code." : {},
+    "It will need a password and authenticator code to sign in again." : {},
+    "Jamo" : {
+      "shouldTranslate" : false
     },
-    "Add an account to see everything you own in one place.": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Ongeza akaunti uone mali yako yote mahali pamoja."
-          }
-        }
-      }
-    },
-    "Available once you've signed in.": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Inapatikana baada ya kuingia."
-          }
-        }
-      }
-    },
-    "Display currency": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Sarafu ya kuonyesha"
-          }
-        }
-      }
-    },
-    "Done": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Sawa"
-          }
-        }
-      }
-    },
-    "Jamo": {
-      "shouldTranslate": false
-    },
-    "Find transactions, accounts, holdings and settings.": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tafuta miamala, akaunti, uwekezaji na mipangilio."
-          }
-        }
-      }
-    },
-    "Goals": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Malengo"
-          }
-        }
-      }
-    },
-    "Good afternoon": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Habari za mchana"
-          }
-        }
-      }
-    },
-    "Good evening": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Habari za jioni"
-          }
-        }
-      }
-    },
-    "Good morning": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Habari za asubuhi"
-          }
-        }
-      }
-    },
-    "Help": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Msaada"
-          }
-        }
-      }
-    },
-    "Home": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Nyumbani"
-          }
-        }
-      }
-    },
-    "Invest": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Uwekezaji"
-          }
-        }
-      }
-    },
-    "Link a bank, import an M-Pesa statement or add an account by hand. This arrives in a later update.": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Unganisha benki, leta taarifa ya M-Pesa au ongeza akaunti mwenyewe. Huduma hii itakuja katika toleo lijalo."
-          }
-        }
-      }
-    },
-    "Link a broker account to see your holdings and live prices here.": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Unganisha akaunti ya dalali uone uwekezaji wako na bei za sasa hapa."
-          }
-        }
-      }
-    },
-    "Markets": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Masoko"
-          }
-        }
-      }
-    },
-    "Net worth": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Jumla ya mali"
-          }
-        }
-      }
-    },
-    "No accounts yet": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Bado hakuna akaunti"
-          }
-        }
-      }
-    },
-    "No activity yet": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Bado hakuna shughuli"
-          }
-        }
-      }
-    },
-    "No goals yet": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Bado hakuna malengo"
-          }
-        }
-      }
-    },
-    "No holdings yet": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Bado hakuna uwekezaji"
-          }
-        }
-      }
-    },
-    "No investments yet": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Bado hakuna uwekezaji"
-          }
-        }
-      }
-    },
-    "Nothing due": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Hakuna malipo yanayodaiwa"
-          }
-        }
-      }
-    },
-    "Nothing yet": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Bado hakuna kitu"
-          }
-        }
-      }
-    },
-    "Notifications": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Arifa"
-          }
-        }
-      }
-    },
-    "Privacy": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Faragha"
-          }
-        }
-      }
-    },
-    "Profile": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Wasifu"
-          }
-        }
-      }
-    },
-    "Profile and Security Centre": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Wasifu na Kituo cha Usalama"
-          }
-        }
-      }
-    },
-    "Search": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tafuta"
-          }
-        }
-      }
-    },
-    "Search Jamo": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tafuta kwenye Jamo"
-          }
-        }
-      }
-    },
-    "Security Centre": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Kituo cha Usalama"
-          }
-        }
-      }
-    },
-    "Spent": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Matumizi"
-          }
-        }
-      }
-    },
-    "Transactions from your accounts will show here, grouped by day.": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miamala ya akaunti zako itaonekana hapa, ikipangwa kwa siku."
-          }
-        }
-      }
-    },
-    "Upcoming": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Yanayokuja"
-          }
-        }
-      }
-    },
-    "Updated %@": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Imesasishwa %@"
-          }
-        }
-      }
-    },
-    "Your accounts will show here once you add one from the Accounts tab.": {
-      "localizations": {
-        "sw": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Akaunti zako zitaonekana hapa ukishaongeza moja kwenye kichupo cha Akaunti."
-          }
-        }
-      }
-    }
+    "Last active" : {},
+    "Light" : {},
+    "Link a bank, import an M-Pesa statement or add an account by hand." : {},
+    "Link a bank, import an M-Pesa statement or add an account by hand. This arrives in a later update." : {},
+    "Link a broker account to see your holdings and live prices here." : {},
+    "Markets" : {},
+    "Name" : {},
+    "Net worth" : {},
+    "New codes replace the old ones straight away. You'll confirm it's you first." : {},
+    "New · added %@" : {},
+    "No accounts yet" : {},
+    "No activity yet" : {},
+    "No goals yet" : {},
+    "No holdings yet" : {},
+    "No investments yet" : {},
+    "Not approved yet. Enter the code on your other device, then tap Continue." : {},
+    "Not now" : {},
+    "Nothing due" : {},
+    "Nothing yet" : {},
+    "Notifications" : {},
+    "On" : {},
+    "On a device signed in for at least a day, open Profile, then Security Centre, and enter this code. It expires in 10 minutes." : {},
+    "Only used to greet you." : {},
+    "Open app" : {},
+    "Optic ID" : {},
+    "PIN" : {},
+    "Password" : {},
+    "Privacy" : {},
+    "Profile" : {},
+    "Profile and Security Centre" : {},
+    "Recovery code" : {},
+    "Recovery codes" : {},
+    "Removing a device signs it out. A device added in the last 24 hours can only remove itself." : {},
+    "Reset your password" : {},
+    "Save and sign in" : {},
+    "Save your recovery codes" : {},
+    "Scan it with an authenticator app, such as Apple Passwords or Google Authenticator." : {},
+    "Search" : {},
+    "Search Jamo" : {},
+    "Security Centre" : {},
+    "Security changes unlock %@." : {},
+    "Send code" : {},
+    "Set up a new authenticator" : {},
+    "Set up an authenticator" : {},
+    "Sets formats and the providers you'll see." : {},
+    "Shown on \"%@\"." : {},
+    "Sign in" : {},
+    "Sign out" : {},
+    "Sign out \"%@\"?" : {},
+    "Sign out and remove" : {},
+    "Sign out and remove this device" : {},
+    "Sign out and remove this device?" : {},
+    "Sign out of Jamo on this phone?" : {},
+    "Sign out this device" : {},
+    "Sign-in methods" : {},
+    "Sign-in request" : {},
+    "Signing in needs your password, a code from your authenticator app and this device. Jamo never uses SMS." : {},
+    "Signing out removes this phone's keys and PIN. You'll need your password and authenticator to sign in again." : {},
+    "Something went wrong. Try again." : {},
+    "Spent" : {},
+    "Start over" : {},
+    "System" : {},
+    "That code didn't match the one on the new device." : {},
+    "That code didn't match, or it has expired." : {},
+    "That code didn't match. Use the newest code in your authenticator app." : {},
+    "That device is no longer on your account." : {},
+    "That password can't be used. Try another." : {},
+    "That request has ended. Start again on the new device." : {},
+    "The PIN couldn't be saved on this phone. Try again." : {},
+    "The PINs didn't match. Choose one again." : {},
+    "The only way back in if you lose this phone and your authenticator. Each works once, and they won't be shown again." : {},
+    "The passwords don't match." : {},
+    "Then you'll approve this phone from a device that's already signed in." : {},
+    "This build can't connect to Jamo." : {},
+    "This device" : {},
+    "This device is new" : {},
+    "This device was added less than 24 hours ago, so it can only remove itself." : {},
+    "This device was added less than 24 hours ago, so it can't approve. Use an older device, or decline." : {},
+    "This device was added less than 24 hours ago. You can do this once 24 hours have passed." : {},
+    "This request has ended: it was declined, it expired, or the code was entered wrongly too often. Start over." : {},
+    "Those codes didn't match. Check the code in your email and use the newest code in your authenticator app." : {},
+    "Those details didn't match. Check your email and password." : {},
+    "Those details didn't match. Check your email, password and code." : {},
+    "Those details didn't match. Check your email, password and recovery code." : {},
+    "Too many attempts. Wait a minute, then try again." : {},
+    "Touch ID" : {},
+    "Transactions from your accounts will show here, grouped by day." : {},
+    "Try again" : {},
+    "Unlock Jamo" : {},
+    "Unlock with %@" : {},
+    "Unlocks Jamo on this phone. It's separate from the code that unlocks your iPhone." : {},
+    "Upcoming" : {},
+    "Updated %@" : {},
+    "Use %@" : {},
+    "Use %@?" : {},
+    "Use 12 or more characters." : {},
+    "Use 128 characters or fewer." : {},
+    "Use PIN" : {},
+    "Use a recovery code" : {},
+    "Verify" : {},
+    "We sent a code to %@." : {},
+    "Wrong PIN. %lld tries left." : {},
+    "Wrong PIN. One try left before you're signed out." : {},
+    "You were signed out after too many wrong PINs." : {},
+    "You'll also need your authenticator app." : {},
+    "You're about to replace your recovery codes. The old ones will stop working." : {},
+    "You're about to sign out and remove \"%@\"." : {},
+    "You're about to sign out and remove this device." : {},
+    "Your PIN always works too." : {},
+    "Your PIN still works if %@ doesn't." : {},
+    "Your account is well protected" : {},
+    "Your accounts will show here once you add one from the Accounts tab." : {},
+    "Your name" : {},
+    "Your new recovery codes" : {},
+    "Your old codes no longer work. Each new one works once, and they won't be shown again." : {},
+    "Your other devices stay signed in, so they can remove this phone if it wasn't you." : {},
+    "Your session ended. Sign in again." : {}
   },
-  "version": "1.0"
+  "version" : "1.0"
 }

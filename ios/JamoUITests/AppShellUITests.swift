@@ -9,14 +9,14 @@ final class AppShellUITests: XCTestCase {
 
     @MainActor
     func testWelcomeOffersEmailAndRecovery() throws {
-        let app = launchSignedOut()
+        let app = SignedOut.launch()
         XCTAssertTrue(app.buttons["Continue with email"].exists)
         XCTAssertTrue(app.buttons["Can't sign in?"].exists)
     }
 
     @MainActor
     func testSignInNeedsEveryField() throws {
-        let app = launchSignedOut()
+        let app = SignedOut.launch()
         app.buttons["Continue with email"].tap()
 
         let email = app.textFields["signin-email"]
@@ -37,7 +37,7 @@ final class AppShellUITests: XCTestCase {
 
     @MainActor
     func testCreateAccountAsksForDetailsFirst() throws {
-        let app = launchSignedOut()
+        let app = SignedOut.launch()
         app.buttons["Continue with email"].tap()
         let createAccount = app.buttons["signin-create-account"]
         XCTAssertTrue(createAccount.waitForExistence(timeout: 5))
@@ -50,36 +50,13 @@ final class AppShellUITests: XCTestCase {
 
     @MainActor
     func testLargestAccessibilityTextSize() throws {
-        let app = launchSignedOut(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let app = SignedOut.launch(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         app.buttons["Continue with email"].tap()
         XCTAssertTrue(app.textFields["signin-email"].waitForExistence(timeout: 5), "The button stays reachable")
         XCTAssertTrue(app.buttons["Sign in"].exists, "The pinned action stays on screen")
     }
 
     // MARK: Helpers
-
-    @MainActor
-    private func launchSignedOut(arguments: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments += arguments
-        app.launch()
-
-        let createAccount = app.buttons["Continue with email"]
-        let profile = app.buttons["Profile and Security Centre"]
-        let lockSignOut = app.buttons["Sign out"]
-        _ = createAccount.waitForExistence(timeout: 5) || profile.exists || lockSignOut.exists
-
-        if profile.exists {
-            profile.tap()
-            app.buttons["Sign out"].firstMatch.tap()
-            confirmSignOut(app)
-        } else if !createAccount.exists, lockSignOut.exists {
-            lockSignOut.tap()
-            confirmSignOut(app)
-        }
-        XCTAssertTrue(createAccount.waitForExistence(timeout: 10), "The app reaches the Welcome screen")
-        return app
-    }
 
     /// Taps until the field has the keyboard, then types; a tap during a keyboard animation can miss.
     @MainActor
@@ -89,11 +66,5 @@ final class AppShellUITests: XCTestCase {
             if (element.value(forKey: "hasKeyboardFocus") as? Bool) == true { break }
         }
         element.typeText(text)
-    }
-
-    @MainActor
-    private func confirmSignOut(_ app: XCUIApplication) {
-        let confirm = app.buttons.matching(identifier: "Sign out").element(boundBy: 1)
-        if confirm.waitForExistence(timeout: 5) { confirm.tap() }
     }
 }
