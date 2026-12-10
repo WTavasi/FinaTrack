@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Email, password and authenticator code (DESIGN.md §5.2). One generic answer for any
-/// mismatch, so the screen never reveals whether an account exists.
+/// Email, password and authenticator code on one screen (DESIGN.md §5.2). Email and password
+/// are asked for together, never the email alone first, and any mismatch gets one generic
+/// answer, so the screen never reveals whether an account exists (§5.7).
 struct SignInView: View {
     let session: AppSession
 
@@ -10,49 +11,53 @@ struct SignInView: View {
     @State private var code = ""
     @State private var isBusy = false
     @State private var message: String?
-    @FocusState private var emailFocused: Bool
 
     private var canSubmit: Bool {
         SignUpFlow.looksLikeEmail(email) && !password.isEmpty && code.count == 6
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xl) {
-                    StepHeader(title: "Sign in", detail: "Use your email, password and the code from your authenticator app.")
-                    VStack(spacing: Spacing.m) {
-                        TextField("Email", text: $email)
-                            .textContentType(.username)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .focused($emailFocused)
-                            .onAppear { emailFocused = true }
-                            .accessibilityIdentifier("signin-email")
-                        SecureField("Password", text: $password)
-                            .textContentType(.password)
-                            .textInputAutocapitalization(.never)
-                            .accessibilityIdentifier("signin-password")
-                    }
-                    .textFieldStyle(.roundedBorder)
+        FlowScreen("Sign in", message: message) {
+            LabeledField(label: "Email", focusOnAppear: true) {
+                TextField("", text: $email)
+                    .textContentType(.username)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    Text("Authenticator code").font(.callout)
-                    DigitsField(text: $code, accessibilityLabel: "Authenticator code", focusOnAppear: false)
-                        .frame(maxWidth: .infinity)
-                    FormMessage(text: message)
-                    PrimaryButton(title: "Sign in", isBusy: isBusy, isEnabled: canSubmit) { submit() }
-                    NavigationLink("Can't sign in?") {
-                        RecoveryChoiceView(session: session)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum)
-                    .accessibilityIdentifier("signin-recover")
-                }
-                .padding(.horizontal, Spacing.screenMargin(for: proxy.size.width))
-                .padding(.vertical, Spacing.l)
+                    .accessibilityIdentifier("signin-email")
             }
-            .scrollDismissesKeyboard(.interactively)
+            LabeledField(label: "Password") {
+                SecureField("", text: $password)
+                    .textContentType(.password)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("signin-password")
+            }
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                FieldLabel("Authenticator code")
+                DigitsField(text: $code, accessibilityLabel: "Authenticator code", focusOnAppear: false)
+            }
+        } actions: {
+            PrimaryButton(title: "Sign in", isBusy: isBusy, isEnabled: canSubmit) { submit() }
+            ViewThatFits {
+                HStack(spacing: Spacing.xs) { links }
+                VStack(spacing: 0) { links }
+            }
         }
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var links: some View {
+        NavigationLink("Create an account") {
+            SignUpView(session: session)
+        }
+        .buttonStyle(.jamoText)
+        .accessibilityIdentifier("signin-create-account")
+        NavigationLink("Can't sign in?") {
+            RecoveryChoiceView(session: session)
+        }
+        .buttonStyle(.jamoText)
+        .accessibilityIdentifier("signin-recover")
     }
 
     private func submit() {

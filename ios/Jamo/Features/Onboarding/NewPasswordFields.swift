@@ -8,17 +8,20 @@ struct NewPasswordFields: View {
     let identifierPrefix: String
 
     var body: some View {
-        VStack(spacing: Spacing.m) {
-            SecureField("Password", text: $password)
+        LabeledField(label: "Password", footer: "A long phrase is easiest to remember.", focusOnAppear: true) {
+            SecureField("", text: $password)
                 .textContentType(.newPassword)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
                 .accessibilityIdentifier("\(identifierPrefix)-password")
-            SecureField("Confirm password", text: $confirmation)
+        }
+        LabeledField(label: "Confirm password") {
+            SecureField("", text: $confirmation)
                 .textContentType(.newPassword)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
                 .accessibilityIdentifier("\(identifierPrefix)-password-confirm")
         }
-        .textFieldStyle(.roundedBorder)
-        .autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
         if let problem = Self.problem(password, confirmation: confirmation), !password.isEmpty {
             Text(problem).font(.footnote).foregroundStyle(.secondary)
         }

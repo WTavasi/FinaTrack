@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// The first screen: what Jamo is, then create an account or sign in (DESIGN.md §5.1).
+/// The first screen (design-system.md §12.2): the Jamo mark, one line on what it is, and the
+/// sign-in buttons in the thumb zone. Apple, Google and passkeys join behind capability flags
+/// once they are decided (ADR-0018); until then "Continue with email" is the primary button.
 struct WelcomeView: View {
     let session: AppSession
 
@@ -8,49 +10,48 @@ struct WelcomeView: View {
         NavigationStack {
             // Scrolls only when it must, so the buttons stay reachable at the largest text sizes.
             GeometryReader { proxy in
+                let margin = Spacing.screenMargin(for: proxy.size.width)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Spacing.l) {
-                        Spacer()
-                        Image(systemName: "chart.pie.fill")
-                            .font(.system(size: 56))
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityHidden(true)
-                        Text("Jamo")
-                            .font(.largeTitle.weight(.bold))
-                            .accessibilityAddTraits(.isHeader)
-                        Text("Everything you own and owe, in one private place.")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
+                    VStack(spacing: Spacing.m) {
+                        Spacer(minLength: Spacing.xxl)
+                        JamoMark()
+                        VStack(spacing: Spacing.xs) {
+                            Text("Jamo")
+                                .font(.largeTitle.weight(.bold))
+                                .accessibilityAddTraits(.isHeader)
+                            Text("All your money in one place.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .multilineTextAlignment(.center)
                         if let notice {
                             Label(notice, systemImage: "info.circle")
                                 .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .padding(.top, Spacing.xs)
                                 .accessibilityIdentifier("signed-out-notice")
                         }
-                        Spacer()
-                        NavigationLink {
-                            SignUpView(session: session)
-                        } label: {
-                            Text("Create account")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum)
+                        Spacer(minLength: Spacing.xxl)
+                        VStack(spacing: Spacing.xs) {
+                            NavigationLink("Continue with email") {
+                                SignInView(session: session)
+                            }
+                            .buttonStyle(.jamoPrimary)
+                            .accessibilityIdentifier("welcome-email")
+                            NavigationLink("Can't sign in?") {
+                                RecoveryChoiceView(session: session)
+                            }
+                            .buttonStyle(.jamoText)
+                            .accessibilityIdentifier("welcome-recover")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        NavigationLink {
-                            SignInView(session: session)
-                        } label: {
-                            Text("Sign in")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum)
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
                     }
-                    .padding(Spacing.xl)
+                    .padding(.horizontal, margin)
+                    .padding(.bottom, Spacing.m)
                     .frame(minHeight: proxy.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
+            .background(Color(.systemBackground))
         }
     }
 
@@ -61,4 +62,30 @@ struct WelcomeView: View {
         case .user, nil: nil
         }
     }
+}
+
+/// The Jamo mark: the wallet in gold on the evergreen card colours (DESIGN.md §14.2). Brand
+/// artwork, so gold is allowed here as on the Jamo card.
+struct JamoMark: View {
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 88
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
+            .fill(LinearGradient(
+                colors: [Color(.cardBase), Color(.cardAccent)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ))
+            .frame(width: size, height: size)
+            .overlay {
+                Image(systemName: "wallet.bifold.fill")
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(Color(.gold))
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+#Preview {
+    WelcomeView(session: AppSession(api: nil))
 }

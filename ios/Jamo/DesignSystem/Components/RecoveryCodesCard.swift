@@ -14,13 +14,13 @@ struct RecoveryCodesCard: View {
             }
             .padding(Spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.tile))
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
             .privacySensitive()
             .accessibilityIdentifier("recovery-codes")
             Button("Copy codes", systemImage: "doc.on.doc") {
                 SensitiveClipboard.copy(codes.joined(separator: "\n"))
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.jamoSecondary)
         }
     }
 }

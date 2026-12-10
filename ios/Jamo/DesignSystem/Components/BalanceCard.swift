@@ -37,15 +37,16 @@ struct BalanceCard: View {
                     endPoint: .bottomTrailing
                 ))
         }
-        .overlay(alignment: .top) {
-            // Gold sheen along the top edge. The tilt effect is added with real data, and is
-            // switched off with Reduce Motion (§14.6).
-            RoundedRectangle(cornerRadius: Radius.heroCard, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(colors: [Color(.gold).opacity(0.9), .clear], startPoint: .top, endPoint: .center),
-                    lineWidth: 1.5
-                )
-                .accessibilityHidden(true)
+        .overlay(alignment: .topLeading) {
+            // Gold sheen: a short highlight along the top edge, not a border (design-system.md
+            // §11.4). The tilt effect is added with real data and is off with Reduce Motion (§14.6).
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(LinearGradient(colors: [.clear, Color(.gold), .clear], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: proxy.size.width * 0.45, height: 1.5)
+                    .offset(x: proxy.size.width * 0.08)
+            }
+            .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
     }

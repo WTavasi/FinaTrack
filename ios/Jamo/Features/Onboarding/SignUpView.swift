@@ -9,22 +9,14 @@ struct SignUpView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xl) {
-                    switch flow.step {
-                    case .details: DetailsStep(flow: flow)
-                    case .emailCode: EmailCodeStep(flow: flow)
-                    case .password: PasswordStep(flow: flow)
-                    case .authenticator: AuthenticatorStep(flow: flow)
-                    case .recoveryCodes: RecoveryCodesStep(flow: flow)
-                    }
-                    FormMessage(text: flow.message)
-                }
-                .padding(.horizontal, Spacing.screenMargin(for: proxy.size.width))
-                .padding(.vertical, Spacing.l)
+        Group {
+            switch flow.step {
+            case .details: DetailsStep(flow: flow)
+            case .emailCode: EmailCodeStep(flow: flow)
+            case .password: PasswordStep(flow: flow)
+            case .authenticator: AuthenticatorStep(flow: flow)
+            case .recoveryCodes: RecoveryCodesStep(flow: flow)
             }
-            .scrollDismissesKeyboard(.interactively)
         }
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(flow.step != .details)
@@ -45,42 +37,33 @@ private struct DetailsStep: View {
     @Bindable var flow: SignUpFlow
 
     var body: some View {
-        StepHeader(
-            title: "Create your account",
-            detail: "Your email signs you in and receives security notices. Your name is only used to greet you."
-        )
-        VStack(spacing: Spacing.m) {
-            TextField("Email", text: $flow.email)
-                .textContentType(.emailAddress)
-                .keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("signup-email")
-            TextField("Preferred name", text: $flow.preferredName)
-                .textContentType(.givenName)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("signup-name")
-            LabeledContent("Country") {
-                Picker("Country", selection: $flow.country) {
-                    ForEach(SignUpFlow.countries, id: \.self) { Text(SignUpFlow.displayName(country: $0)).tag($0) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("signup-country")
+        FlowScreen("Create your account", message: flow.message) {
+            LabeledField(label: "Email", focusOnAppear: true) {
+                TextField("", text: $flow.email)
+                    .textContentType(.emailAddress)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("signup-email")
             }
-            LabeledContent("Display currency") {
-                Picker("Display currency", selection: $flow.displayCurrency) {
-                    ForEach(SignUpFlow.currencies, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("signup-currency")
+            LabeledField(label: "Your name", footer: "Only used to greet you.") {
+                TextField("", text: $flow.preferredName)
+                    .textContentType(.givenName)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("signup-name")
             }
-        }
-        .textFieldStyle(.roundedBorder)
-        Text("Country sets formats and the providers you'll see. You can change both later.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
-            Task { await flow.submitDetails() }
+            LabeledField(label: "Country", footer: "Sets formats and the providers you'll see.") {
+                MenuField(selection: $flow.country, options: SignUpFlow.countries) { SignUpFlow.displayName(country: $0) }
+                    .accessibilityIdentifier("signup-country")
+            }
+            LabeledField(label: "Display currency") {
+                MenuField(selection: $flow.displayCurrency, options: SignUpFlow.currencies) { $0 }
+                    .accessibilityIdentifier("signup-currency")
+            }
+        } actions: {
+            PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
+                Task { await flow.submitDetails() }
+            }
         }
     }
 }
@@ -90,10 +73,11 @@ private struct EmailCodeStep: View {
     @State private var code = ""
 
     var body: some View {
-        StepHeader(title: "Check your email", detail: "We sent a 6-digit code to \(flow.email). It proves the address is yours.")
-        DigitsField(text: $code, accessibilityLabel: "Email code") { submit() }
-            .frame(maxWidth: .infinity)
-        PrimaryButton(title: "Verify", isBusy: flow.isBusy, isEnabled: code.count == 6) { submit() }
+        FlowScreen("Check your email", detail: "We sent a code to \(flow.email).", message: flow.message) {
+            DigitsField(text: $code, accessibilityLabel: "Email code") { submit() }
+        } actions: {
+            PrimaryButton(title: "Verify", isBusy: flow.isBusy, isEnabled: code.count == 6) { submit() }
+        }
     }
 
     private func submit() {
@@ -111,17 +95,16 @@ private struct PasswordStep: View {
     @State private var confirmation = ""
 
     var body: some View {
-        StepHeader(
-            title: "Create a password",
-            detail: "Used with your authenticator code to sign in. A long phrase is easier to remember and harder to guess."
-        )
-        NewPasswordFields(password: $password, confirmation: $confirmation, identifierPrefix: "signup")
-        PrimaryButton(
-            title: "Continue",
-            isBusy: flow.isBusy,
-            isEnabled: NewPasswordFields.problem(password, confirmation: confirmation) == nil
-        ) {
-            Task { await flow.submitPassword(password) }
+        FlowScreen("Create a password", message: flow.message) {
+            NewPasswordFields(password: $password, confirmation: $confirmation, identifierPrefix: "signup")
+        } actions: {
+            PrimaryButton(
+                title: "Continue",
+                isBusy: flow.isBusy,
+                isEnabled: NewPasswordFields.problem(password, confirmation: confirmation) == nil
+            ) {
+                Task { await flow.submitPassword(password) }
+            }
         }
     }
 }
@@ -131,31 +114,29 @@ private struct AuthenticatorStep: View {
     @State private var code = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xl) { content }
-            .task { await flow.loadAuthenticator() }
-    }
-
-    @ViewBuilder private var content: some View {
-        StepHeader(
-            title: "Set up an authenticator",
-            detail: """
-            Your second sign-in step. Scan the code with an authenticator app (such as Apple Passwords, \
-            Google Authenticator or 1Password), or enter the key by hand. Jamo never uses SMS.
-            """
-        )
-        if let totp = flow.totp {
-            AuthenticatorSetupCard(totp: totp)
-
-            Text("Then enter the 6-digit code it shows.")
-                .font(.callout)
-            DigitsField(text: $code, accessibilityLabel: "Authenticator code") { submit() }
-                .frame(maxWidth: .infinity)
-            PrimaryButton(title: "Confirm", isBusy: flow.isBusy, isEnabled: code.count == 6) { submit() }
-        } else if flow.message == nil {
-            ProgressView().frame(maxWidth: .infinity)
-        } else {
-            Button("Try again") { Task { await flow.loadAuthenticator() } }
+        FlowScreen(
+            "Set up an authenticator",
+            detail: "Scan it with an authenticator app, such as Apple Passwords or Google Authenticator.",
+            message: flow.message
+        ) {
+            if let totp = flow.totp {
+                AuthenticatorSetupCard(totp: totp)
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    FieldLabel("Code from the app")
+                    DigitsField(text: $code, accessibilityLabel: "Authenticator code") { submit() }
+                }
+            } else if flow.message == nil {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        } actions: {
+            if flow.totp != nil {
+                PrimaryButton(title: "Confirm", isBusy: flow.isBusy, isEnabled: code.count == 6) { submit() }
+            } else if flow.message != nil {
+                Button("Try again") { Task { await flow.loadAuthenticator() } }
+                    .buttonStyle(.jamoSecondary)
+            }
         }
+        .task { await flow.loadAuthenticator() }
     }
 
     private func submit() {
@@ -172,16 +153,19 @@ private struct RecoveryCodesStep: View {
     @State private var saved = false
 
     var body: some View {
-        StepHeader(
-            title: "Save your recovery codes",
+        FlowScreen(
+            "Save your recovery codes",
             detail: """
-            If you lose this phone and your authenticator, these codes are the only way back in. Each works once. \
-            Keep them somewhere safe, away from this phone. They won't be shown again.
-            """
-        )
-        RecoveryCodesCard(codes: flow.recoveryCodes)
-        Toggle("I've saved my recovery codes", isOn: $saved)
-            .accessibilityIdentifier("recovery-saved")
-        PrimaryButton(title: "Continue", isEnabled: saved) { flow.finish() }
+            The only way back in if you lose this phone and your authenticator. Each works once, and they \
+            won't be shown again.
+            """,
+            message: flow.message
+        ) {
+            RecoveryCodesCard(codes: flow.recoveryCodes)
+            Toggle("I've saved my recovery codes", isOn: $saved)
+                .accessibilityIdentifier("recovery-saved")
+        } actions: {
+            PrimaryButton(title: "Continue", isEnabled: saved) { flow.finish() }
+        }
     }
 }

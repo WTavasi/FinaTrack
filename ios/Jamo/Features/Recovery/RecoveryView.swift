@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// "Can't sign in?": pick what was lost (DESIGN.md §5.5). There is no SMS path and no support
-/// reset; losing every factor needs identity verification later.
+/// reset; losing every factor needs identity verification later. The titles explain
+/// themselves, so the rows carry nothing else (design-system.md §12.4).
 struct RecoveryChoiceView: View {
     let session: AppSession
 
@@ -11,58 +12,30 @@ struct RecoveryChoiceView: View {
                 NavigationLink {
                     RecoveryView(method: .otherDevice, session: session)
                 } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            Text("I'm signed in on another device")
-                            Text("Use your password here, then approve this phone from the other device.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "iphone")
-                    }
+                    Label("Approve from another device", systemImage: "iphone")
                 }
                 .accessibilityIdentifier("recover-with-device")
                 NavigationLink {
                     RecoveryView(method: .recoveryCode, session: session)
                 } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            Text("I lost my authenticator")
-                            Text("Use a recovery code and your password, then set up a new authenticator.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "key.horizontal")
-                    }
+                    Label("I lost my authenticator", systemImage: "key.horizontal")
                 }
                 .accessibilityIdentifier("recover-with-code")
                 NavigationLink {
                     RecoveryView(method: .email, session: session)
                 } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            Text("I forgot my password")
-                            Text("Use a code we email you and your authenticator, then choose a new password.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "envelope")
-                    }
+                    Label("I forgot my password", systemImage: "envelope")
                 }
                 .accessibilityIdentifier("recover-with-email")
             } footer: {
                 Text("""
-                Whichever you choose, this phone can't change security settings for 24 hours, and your other devices \
-                can remove it. If you have lost your password, authenticator and recovery codes, Jamo can't \
-                recover the account yet.
+                Afterwards, this phone can't change security settings for 24 hours, and your other devices can \
+                remove it. If you've lost your password, authenticator and recovery codes, Jamo can't recover \
+                the account yet.
                 """)
             }
         }
         .navigationTitle("Can't sign in?")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -75,27 +48,19 @@ struct RecoveryView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xl) {
-                    switch flow.step {
-                    case .details:
-                        switch flow.method {
-                        case .otherDevice: ApprovalDetailsStep(flow: flow)
-                        case .recoveryCode: CodeDetailsStep(flow: flow)
-                        case .email: EmailStep(flow: flow)
-                        }
-                    case .awaitingApproval: AwaitingApprovalStep(flow: flow)
-                    case .newAuthenticator: NewAuthenticatorStep(flow: flow)
-                    case .emailCodes: EmailCodesStep(flow: flow)
-                    case .newPassword: NewPasswordStep(flow: flow)
-                    }
-                    FormMessage(text: flow.message)
+        Group {
+            switch flow.step {
+            case .details:
+                switch flow.method {
+                case .otherDevice: ApprovalDetailsStep(flow: flow)
+                case .recoveryCode: CodeDetailsStep(flow: flow)
+                case .email: EmailStep(flow: flow)
                 }
-                .padding(.horizontal, Spacing.screenMargin(for: proxy.size.width))
-                .padding(.vertical, Spacing.l)
+            case .awaitingApproval: AwaitingApprovalStep(flow: flow)
+            case .newAuthenticator: NewAuthenticatorStep(flow: flow)
+            case .emailCodes: EmailCodesStep(flow: flow)
+            case .newPassword: NewPasswordStep(flow: flow)
             }
-            .scrollDismissesKeyboard(.interactively)
         }
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(flow.step != .details)
@@ -110,31 +75,45 @@ struct RecoveryView: View {
     }
 }
 
+/// Email and password, as on the sign-in screen.
+private struct EmailPasswordFields: View {
+    @Bindable var flow: RecoveryFlow
+
+    var body: some View {
+        LabeledField(label: "Email", focusOnAppear: true) {
+            TextField("", text: $flow.email)
+                .textContentType(.username)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("recover-email")
+        }
+        LabeledField(label: "Password") {
+            SecureField("", text: $flow.password)
+                .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("recover-password")
+        }
+    }
+}
+
 // MARK: Approval from another device
 
 private struct ApprovalDetailsStep: View {
     @Bindable var flow: RecoveryFlow
 
     var body: some View {
-        StepHeader(
-            title: "Approve from another device",
-            detail: "Enter your email and password. Then you'll approve this phone from a device that's already signed in to Jamo."
-        )
-        VStack(spacing: Spacing.m) {
-            TextField("Email", text: $flow.email)
-                .textContentType(.username)
-                .keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                .accessibilityIdentifier("recover-email")
-            SecureField("Password", text: $flow.password)
-                .textContentType(.password)
-                .textInputAutocapitalization(.never)
-                .accessibilityIdentifier("recover-password")
-        }
-        .textFieldStyle(.roundedBorder)
-        .autocorrectionDisabled()
-        PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
-            Task { await flow.submitApprovalDetails() }
+        FlowScreen(
+            "Approve from another device",
+            detail: "Then you'll approve this phone from a device that's already signed in.",
+            message: flow.message
+        ) {
+            EmailPasswordFields(flow: flow)
+        } actions: {
+            PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
+                Task { await flow.submitApprovalDetails() }
+            }
         }
     }
 }
@@ -143,26 +122,27 @@ private struct AwaitingApprovalStep: View {
     let flow: RecoveryFlow
 
     var body: some View {
-        StepHeader(
-            title: "Approve this phone",
+        FlowScreen(
+            "Approve this phone",
             detail: """
-            On your other device, open Jamo, go to Profile, then Security Centre, and enter this code. \
-            The device must have been on your account for at least 24 hours. The code expires in 10 minutes.
-            """
-        )
-        if let code = flow.approvalCode {
-            Text(verbatim: "\(code.prefix(3)) \(code.suffix(3))")
-                .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Spacing.l)
-                .background(.quaternary, in: .rect(cornerRadius: Radius.tile))
-                .accessibilityLabel(Text("Code \(code.map(String.init).joined(separator: " "))"))
-                .accessibilityIdentifier("approval-code")
-        }
-        Text("Once you've entered it there, tap Continue here.")
-            .font(.callout)
-        PrimaryButton(title: "Continue", isBusy: flow.isBusy) {
-            Task { await flow.checkApproval() }
+            On a device signed in for at least a day, open Profile, then Security Centre, and enter this \
+            code. It expires in 10 minutes.
+            """,
+            message: flow.message
+        ) {
+            if let code = flow.approvalCode {
+                Text(verbatim: "\(code.prefix(3)) \(code.suffix(3))")
+                    .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Spacing.l)
+                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: Radius.tile, style: .continuous))
+                    .accessibilityLabel(Text("Code \(code.map(String.init).joined(separator: " "))"))
+                    .accessibilityIdentifier("approval-code")
+            }
+        } actions: {
+            PrimaryButton(title: "I've entered the code", isBusy: flow.isBusy) {
+                Task { await flow.checkApproval() }
+            }
         }
     }
 }
@@ -173,32 +153,22 @@ private struct CodeDetailsStep: View {
     @Bindable var flow: RecoveryFlow
 
     var body: some View {
-        StepHeader(
-            title: "Use a recovery code",
-            detail: "Enter your email, your password and one of the recovery codes you saved when you signed up."
-        )
-        VStack(spacing: Spacing.m) {
-            TextField("Email", text: $flow.email)
-                .textContentType(.username)
-                .keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                .accessibilityIdentifier("recover-email")
-            SecureField("Password", text: $flow.password)
-                .textContentType(.password)
-                .textInputAutocapitalization(.never)
-                .accessibilityIdentifier("recover-password")
-            TextField("Recovery code", text: $flow.recoveryCode, prompt: Text(verbatim: "xxxxx-xxxxx"))
-                .font(.body.monospaced())
-                .textInputAutocapitalization(.never)
-                .accessibilityIdentifier("recover-code")
-        }
-        .textFieldStyle(.roundedBorder)
-        .autocorrectionDisabled()
-        Text("Each code works once. After this you'll set up a new authenticator, and the old one stops working.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
-            Task { await flow.submitCodeDetails() }
+        FlowScreen("Use a recovery code", message: flow.message) {
+            EmailPasswordFields(flow: flow)
+            LabeledField(
+                label: "Recovery code",
+                footer: "Each code works once. Your old authenticator stops working after this."
+            ) {
+                TextField("", text: $flow.recoveryCode, prompt: Text(verbatim: "xxxxx-xxxxx"))
+                    .font(.body.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("recover-code")
+            }
+        } actions: {
+            PrimaryButton(title: "Continue", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
+                Task { await flow.submitCodeDetails() }
+            }
         }
     }
 }
@@ -208,21 +178,21 @@ private struct NewAuthenticatorStep: View {
     @State private var code = ""
 
     var body: some View {
-        StepHeader(
-            title: "Set up a new authenticator",
-            detail: """
-            Scan the code with an authenticator app, or enter the key by hand. It replaces your old \
-            authenticator once you confirm it.
-            """
-        )
-        if let totp = flow.totp {
-            AuthenticatorSetupCard(totp: totp)
+        FlowScreen(
+            "Set up a new authenticator",
+            detail: "It replaces your old one once you confirm a code.",
+            message: flow.message
+        ) {
+            if let totp = flow.totp {
+                AuthenticatorSetupCard(totp: totp)
+            }
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                FieldLabel("Code from the app")
+                DigitsField(text: $code, accessibilityLabel: "Authenticator code") { submit() }
+            }
+        } actions: {
+            PrimaryButton(title: "Confirm", isBusy: flow.isBusy, isEnabled: code.count == 6) { submit() }
         }
-        Text("Then enter the 6-digit code it shows.")
-            .font(.callout)
-        DigitsField(text: $code, accessibilityLabel: "Authenticator code") { submit() }
-            .frame(maxWidth: .infinity)
-        PrimaryButton(title: "Confirm", isBusy: flow.isBusy, isEnabled: code.count == 6) { submit() }
     }
 
     private func submit() {
@@ -240,19 +210,19 @@ private struct EmailStep: View {
     @Bindable var flow: RecoveryFlow
 
     var body: some View {
-        StepHeader(
-            title: "Reset your password",
-            detail: "We'll email a 6-digit code to your account's address. You'll also need your authenticator app."
-        )
-        TextField("Email", text: $flow.email)
-            .textContentType(.username)
-            .keyboardType(.emailAddress)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .textFieldStyle(.roundedBorder)
-            .accessibilityIdentifier("recover-email")
-        PrimaryButton(title: "Send code", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
-            Task { await flow.submitEmail() }
+        FlowScreen("Reset your password", detail: "You'll also need your authenticator app.", message: flow.message) {
+            LabeledField(label: "Email", focusOnAppear: true) {
+                TextField("", text: $flow.email)
+                    .textContentType(.username)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("recover-email")
+            }
+        } actions: {
+            PrimaryButton(title: "Send code", isBusy: flow.isBusy, isEnabled: flow.detailsAreValid) {
+                Task { await flow.submitEmail() }
+            }
         }
     }
 }
@@ -263,18 +233,23 @@ private struct EmailCodesStep: View {
     @State private var totpCode = ""
 
     var body: some View {
-        StepHeader(
-            title: "Enter both codes",
-            detail: "If \(flow.email) has a Jamo account, we've sent it a 6-digit code. It expires in 30 minutes."
-        )
-        Text("Code from the email").font(.callout)
-        DigitsField(text: $emailCode, accessibilityLabel: "Email code")
-            .frame(maxWidth: .infinity)
-        Text("Authenticator code").font(.callout)
-        DigitsField(text: $totpCode, accessibilityLabel: "Authenticator code", focusOnAppear: false)
-            .frame(maxWidth: .infinity)
-        PrimaryButton(title: "Verify", isBusy: flow.isBusy, isEnabled: emailCode.count == 6 && totpCode.count == 6) {
-            submit()
+        FlowScreen(
+            "Enter both codes",
+            detail: "If \(flow.email) has a Jamo account, we've sent it a code. It expires in 30 minutes.",
+            message: flow.message
+        ) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                FieldLabel("Code from the email")
+                DigitsField(text: $emailCode, accessibilityLabel: "Email code")
+            }
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                FieldLabel("Authenticator code")
+                DigitsField(text: $totpCode, accessibilityLabel: "Authenticator code", focusOnAppear: false)
+            }
+        } actions: {
+            PrimaryButton(title: "Verify", isBusy: flow.isBusy, isEnabled: emailCode.count == 6 && totpCode.count == 6) {
+                submit()
+            }
         }
     }
 
@@ -293,17 +268,20 @@ private struct NewPasswordStep: View {
     @State private var confirmation = ""
 
     var body: some View {
-        StepHeader(
-            title: "Choose a new password",
-            detail: "Your other devices stay signed in, so they can remove this phone if it wasn't you."
-        )
-        NewPasswordFields(password: $password, confirmation: $confirmation, identifierPrefix: "recover")
-        PrimaryButton(
-            title: "Save and sign in",
-            isBusy: flow.isBusy,
-            isEnabled: NewPasswordFields.problem(password, confirmation: confirmation) == nil
+        FlowScreen(
+            "Choose a new password",
+            detail: "Your other devices stay signed in, so they can remove this phone if it wasn't you.",
+            message: flow.message
         ) {
-            Task { await flow.submitNewPassword(password) }
+            NewPasswordFields(password: $password, confirmation: $confirmation, identifierPrefix: "recover")
+        } actions: {
+            PrimaryButton(
+                title: "Save and sign in",
+                isBusy: flow.isBusy,
+                isEnabled: NewPasswordFields.problem(password, confirmation: confirmation) == nil
+            ) {
+                Task { await flow.submitNewPassword(password) }
+            }
         }
     }
 }

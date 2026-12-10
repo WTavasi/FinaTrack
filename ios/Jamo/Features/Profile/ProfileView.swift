@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// Profile and the entry to the Security Centre (DESIGN.md §14.7, §14.8).
-/// Phase 1: your name, the Security Centre and sign-out.
+/// Phase 1: your name, the Security Centre, appearance and sign-out.
 struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     let session: AppSession
     @State private var confirmingSignOut = false
+    @AppStorage(AppearancePreference.storageKey) private var appearance = AppearancePreference.system
 
     var body: some View {
         NavigationStack {
@@ -25,6 +26,16 @@ struct ProfileView: View {
                         Label("Security Centre", systemImage: "lock.shield")
                     }
                     .accessibilityIdentifier("profile-security-centre")
+                }
+                Section {
+                    Picker(selection: $appearance) {
+                        ForEach(AppearancePreference.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    } label: {
+                        Label("Appearance", systemImage: "circle.lefthalf.filled")
+                    }
+                    .accessibilityIdentifier("profile-appearance")
                 }
                 Section {
                     row("Privacy", systemImage: "hand.raised")
