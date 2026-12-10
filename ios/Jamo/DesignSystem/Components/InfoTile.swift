@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A Wallet-style at-a-glance tile for Home (DESIGN.md §14.5, §14.8).
+/// A Wallet-style at-a-glance tile for Home (design-system.md §11.5): white card, no border or shadow.
 struct InfoTile: View {
     let title: LocalizedStringKey
     let systemImage: String
@@ -9,10 +9,10 @@ struct InfoTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
             Text(detail)
-                .font(.callout)
+                .font(.headline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

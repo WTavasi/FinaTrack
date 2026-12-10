@@ -8,16 +8,16 @@ final class AppShellUITests: XCTestCase {
     }
 
     @MainActor
-    func testWelcomeOffersBothPaths() throws {
+    func testWelcomeOffersEmailAndRecovery() throws {
         let app = launchSignedOut()
-        XCTAssertTrue(app.buttons["Create account"].exists)
-        XCTAssertTrue(app.buttons["Sign in"].exists)
+        XCTAssertTrue(app.buttons["Continue with email"].exists)
+        XCTAssertTrue(app.buttons["Can't sign in?"].exists)
     }
 
     @MainActor
     func testSignInNeedsEveryField() throws {
         let app = launchSignedOut()
-        app.buttons["Sign in"].tap()
+        app.buttons["Continue with email"].tap()
 
         let email = app.textFields["signin-email"]
         XCTAssertTrue(email.waitForExistence(timeout: 5))
@@ -38,7 +38,10 @@ final class AppShellUITests: XCTestCase {
     @MainActor
     func testCreateAccountAsksForDetailsFirst() throws {
         let app = launchSignedOut()
-        app.buttons["Create account"].tap()
+        app.buttons["Continue with email"].tap()
+        let createAccount = app.buttons["signin-create-account"]
+        XCTAssertTrue(createAccount.waitForExistence(timeout: 5))
+        createAccount.tap()
         XCTAssertTrue(app.textFields["signup-email"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["signup-name"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["signup-country"].exists)
@@ -48,8 +51,9 @@ final class AppShellUITests: XCTestCase {
     @MainActor
     func testLargestAccessibilityTextSize() throws {
         let app = launchSignedOut(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        app.buttons["Sign in"].tap()
-        XCTAssertTrue(app.textFields["signin-email"].waitForExistence(timeout: 5), "Both buttons stay reachable")
+        app.buttons["Continue with email"].tap()
+        XCTAssertTrue(app.textFields["signin-email"].waitForExistence(timeout: 5), "The button stays reachable")
+        XCTAssertTrue(app.buttons["Sign in"].exists, "The pinned action stays on screen")
     }
 
     // MARK: Helpers
@@ -60,7 +64,7 @@ final class AppShellUITests: XCTestCase {
         app.launchArguments += arguments
         app.launch()
 
-        let createAccount = app.buttons["Create account"]
+        let createAccount = app.buttons["Continue with email"]
         let profile = app.buttons["Profile and Security Centre"]
         let lockSignOut = app.buttons["Sign out"]
         _ = createAccount.waitForExistence(timeout: 5) || profile.exists || lockSignOut.exists

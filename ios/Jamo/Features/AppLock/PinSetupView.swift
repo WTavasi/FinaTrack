@@ -13,34 +13,38 @@ struct PinSetupView: View {
     @State private var message: String?
 
     var body: some View {
-        GeometryReader { proxy in
-            VStack(alignment: .leading, spacing: Spacing.xl) {
-                switch stage {
-                case .choose:
-                    StepHeader(
-                        title: "Choose a PIN",
-                        detail: "Six digits to unlock Jamo on this phone. It's separate from your phone's passcode."
-                    )
+        Group {
+            switch stage {
+            case .choose:
+                FlowScreen(
+                    "Choose a PIN",
+                    detail: "Unlocks Jamo on this phone. It's separate from the code that unlocks your iPhone.",
+                    message: message
+                ) {
                     DigitsField(text: $pin, concealed: true, accessibilityLabel: "PIN") { chosen() }
-                        .frame(maxWidth: .infinity)
-                case .confirm:
-                    StepHeader(title: "Enter it again", detail: "To make sure it's the PIN you meant.")
-                    DigitsField(text: $pin, concealed: true, accessibilityLabel: "Confirm PIN") { confirmed() }
-                        .frame(maxWidth: .infinity)
-                case .biometrics:
-                    StepHeader(
-                        title: "Use Face ID?",
-                        detail: "Unlock with Face ID instead of typing your PIN. Your PIN still works, and is asked for if Face ID fails."
-                    )
-                    PrimaryButton(title: "Use Face ID") { save(faceID: true) }
-                    Button("Not now") { save(faceID: false) }
-                        .frame(maxWidth: .infinity)
+                } actions: {
+                    EmptyView()
                 }
-                FormMessage(text: message)
-                Spacer()
+            case .confirm:
+                FlowScreen("Enter your PIN again", message: message) {
+                    DigitsField(text: $pin, concealed: true, accessibilityLabel: "Confirm PIN") { confirmed() }
+                } actions: {
+                    EmptyView()
+                }
+            case .biometrics:
+                let kind = session.biometricsAvailable ?? .faceID
+                FlowScreen(
+                    "Use \(kind.name)?",
+                    detail: "Your PIN still works if \(kind.name) doesn't.",
+                    message: message
+                ) {
+                    EmptyView()
+                } actions: {
+                    PrimaryButton(title: "Use \(kind.name)") { save(faceID: true) }
+                    Button("Not now") { save(faceID: false) }
+                        .buttonStyle(.jamoText)
+                }
             }
-            .padding(.horizontal, Spacing.screenMargin(for: proxy.size.width))
-            .padding(.vertical, Spacing.xxl)
         }
         .animation(.default, value: stage)
     }

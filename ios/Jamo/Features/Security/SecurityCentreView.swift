@@ -51,7 +51,7 @@ struct SecurityCentreView: View {
                             .foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: "iphone").foregroundStyle(.orange)
+                    Image(systemName: "iphone").foregroundStyle(Color(.warning))
                 }
                 .privacySensitive()
                 Button("Approve…") { approving = request }
@@ -87,15 +87,19 @@ struct SecurityCentreView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange)
+                        Image(systemName: "clock.badge.exclamationmark").foregroundStyle(Color(.warning))
                     }
                     .accessibilityIdentifier("security-cooling-off")
                 } else if overview.recoveryCodesRemaining < 3 {
                     Label("Few recovery codes left. Get new ones below.", systemImage: "exclamationmark.shield")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color(.warning))
                 } else {
-                    Label("Your account is well protected", systemImage: "checkmark.shield.fill")
-                        .foregroundStyle(.green)
+                    // Colour only when something needs attention (design-system.md §4.2).
+                    Label {
+                        Text("Your account is well protected")
+                    } icon: {
+                        Image(systemName: "checkmark.shield.fill").foregroundStyle(.secondary)
+                    }
                 }
             } else if model.message == nil {
                 ProgressView().frame(maxWidth: .infinity)
@@ -154,9 +158,9 @@ struct SecurityCentreView: View {
     }
 
     @ViewBuilder private var appLockSection: some View {
-        if session.biometricsAvailable != nil {
+        if let kind = session.biometricsAvailable {
             Section {
-                Toggle("Unlock with Face ID", isOn: Binding(get: { session.faceIDEnabled }, set: { session.setFaceID($0) }))
+                Toggle("Unlock with \(kind.name)", isOn: Binding(get: { session.faceIDEnabled }, set: { session.setFaceID($0) }))
             } header: {
                 Text("App lock")
             } footer: {
@@ -242,7 +246,7 @@ private struct DeviceDetailView: View {
                 if !model.canRemove(device) {
                     Text("This device was added less than 24 hours ago, so it can only remove itself.")
                 } else if let message = model.message {
-                    Text(message).foregroundStyle(.red)
+                    Text(message).foregroundStyle(Color(.loss))
                 } else if !device.current && model.isCoolingOff(device) {
                     // ADR-0027: cancelling a new device needs no authenticator code.
                     Text("It was added less than 24 hours ago, so you can remove it without your authenticator code.")
@@ -279,25 +283,27 @@ private struct ApproveDeviceSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xl) {
-                    if confirmed {
-                        StepHeader(title: "Enter the code", detail: "Type the 6-digit code shown on \"\(deviceName)\".")
+            Group {
+                if confirmed {
+                    FlowScreen("Enter the code", detail: "Shown on \"\(deviceName)\".", message: message) {
                         DigitsField(text: $code, accessibilityLabel: "Code from the new device") { submit() }
-                            .frame(maxWidth: .infinity)
-                        FormMessage(text: message)
+                    } actions: {
                         PrimaryButton(title: "Approve", isBusy: isBusy, isEnabled: code.count == 6) { submit() }
-                    } else {
-                        StepHeader(title: "Confirm it's you", detail: "Enter your Jamo PIN before approving \"\(deviceName)\".")
+                    }
+                } else {
+                    FlowScreen(
+                        "Confirm it's you",
+                        detail: "Enter your Jamo PIN before approving \"\(deviceName)\".",
+                        message: message
+                    ) {
                         DigitsField(text: $pin, concealed: true, accessibilityLabel: "PIN") { checkPin() }
-                            .frame(maxWidth: .infinity)
-                        FormMessage(text: message)
-                        if session.faceIDEnabled {
-                            Button("Use Face ID", systemImage: "faceid") { Task { await useFaceID() } }
+                    } actions: {
+                        if session.faceIDEnabled, let kind = session.biometricsAvailable {
+                            Button("Use \(kind.name)", systemImage: kind.systemImage) { Task { await useFaceID() } }
+                                .buttonStyle(.jamoSecondary)
                         }
                     }
                 }
-                .padding(Spacing.xl)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -358,21 +364,15 @@ private struct NewRecoveryCodesSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xl) {
-                    StepHeader(
-                        title: "Your new recovery codes",
-                        detail: """
-                        Your old codes no longer work. Each new code works once. Keep them somewhere safe, away from \
-                        this device. They won't be shown again.
-                        """
-                    )
-                    RecoveryCodesCard(codes: codes)
-                    Toggle("I've saved my recovery codes", isOn: $saved)
-                        .accessibilityIdentifier("recovery-saved")
-                    PrimaryButton(title: "Done", isEnabled: saved) { dismiss() }
-                }
-                .padding(Spacing.xl)
+            FlowScreen(
+                "Your new recovery codes",
+                detail: "Your old codes no longer work. Each new one works once, and they won't be shown again."
+            ) {
+                RecoveryCodesCard(codes: codes)
+                Toggle("I've saved my recovery codes", isOn: $saved)
+                    .accessibilityIdentifier("recovery-saved")
+            } actions: {
+                PrimaryButton(title: "Done", isEnabled: saved) { dismiss() }
             }
         }
         .interactiveDismissDisabled(!saved)

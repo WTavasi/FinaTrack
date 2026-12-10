@@ -28,3 +28,8 @@ node_modules/
 /docs/adr/
 /docs/design/DESIGN.md
 /docs/security/threat-models/
+/docs/design/design-system.md
+/docs/design/design-system.html
+/docs/design/architecture.md
+/docs/compliance/breach-runbook.md
+/docs/compliance/incident-register.md

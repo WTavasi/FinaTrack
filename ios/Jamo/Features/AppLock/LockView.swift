@@ -10,29 +10,21 @@ struct LockView: View {
     @State private var confirmingSignOut = false
 
     var body: some View {
-        VStack(spacing: Spacing.xl) {
-            Spacer()
-            Image(systemName: "lock.fill")
-                .font(.largeTitle)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-            Text("Enter your PIN")
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
+        FlowScreen("Enter your PIN", message: message) {
             DigitsField(text: $pin, concealed: true, accessibilityLabel: "PIN") { check() }
-            FormMessage(text: message)
-            if session.faceIDEnabled {
-                Button("Use Face ID", systemImage: "faceid") {
+        } actions: {
+            if session.faceIDEnabled, let kind = session.biometricsAvailable {
+                Button("Use \(kind.name)", systemImage: kind.systemImage) {
                     Task { await session.unlockWithBiometrics() }
                 }
+                .buttonStyle(.jamoSecondary)
             }
-            Spacer()
             Button("Sign out", role: .destructive) { confirmingSignOut = true }
+                .buttonStyle(.jamoText)
                 .confirmationDialog("Sign out of Jamo on this phone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
                     Button("Sign out", role: .destructive) { Task { await session.signOut() } }
                 }
         }
-        .padding(Spacing.xl)
         .task { await session.unlockWithBiometrics() }
     }
 

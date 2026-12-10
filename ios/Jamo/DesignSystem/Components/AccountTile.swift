@@ -1,19 +1,19 @@
 import SwiftUI
 
-/// Rounded-square tile with a provider's initials, e.g. "MP" for M-Pesa (DESIGN.md §14.2).
+/// Rounded-square tile with a provider's initials, e.g. "MP" for M-Pesa (design-system.md §10).
 /// Official logos are used only where permission is granted.
 struct AccountTile: View {
     let initials: String
     let tint: Color
 
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = TouchTarget.minimum
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 40
 
     var body: some View {
         Text(initials.prefix(2).uppercased())
             .font(.footnote.weight(.bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(tint, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .background(tint, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -27,10 +27,10 @@ struct StaleBadge: View {
         Label {
             Text("Updated \(updated, format: .relative(presentation: .named))")
         } icon: {
-            Image(systemName: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90")
+            Image(systemName: "clock.badge.exclamationmark")
         }
-        .font(.caption)
-        .foregroundStyle(.orange)
+        .font(.caption.weight(.medium))
+        .foregroundStyle(Color(.warning))
     }
 }
 

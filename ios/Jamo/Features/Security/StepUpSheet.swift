@@ -14,17 +14,13 @@ struct StepUpSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xl) {
-                    StepHeader(title: "Confirm it's you", detail: reason)
-                    Text("Enter the 6-digit code from your authenticator app.")
-                        .font(.callout)
+            FlowScreen("Confirm it's you", detail: reason, message: message) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    FieldLabel("Authenticator code")
                     DigitsField(text: $code, accessibilityLabel: "Authenticator code") { submit() }
-                        .frame(maxWidth: .infinity)
-                    FormMessage(text: message)
-                    PrimaryButton(title: "Confirm", isBusy: isBusy, isEnabled: code.count == 6) { submit() }
                 }
-                .padding(Spacing.xl)
+            } actions: {
+                PrimaryButton(title: "Confirm", isBusy: isBusy, isEnabled: code.count == 6) { submit() }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

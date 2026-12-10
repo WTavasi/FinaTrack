@@ -20,13 +20,13 @@ struct AuthenticatorSetupCard: View {
                 .textSelection(.disabled)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("totp-secret")
-            HStack {
+            HStack(spacing: Spacing.s) {
                 Button("Copy key", systemImage: "doc.on.doc") { SensitiveClipboard.copy(totp.secret) }
                 if let url = URL(string: totp.uri) {
                     Link(destination: url) { Label("Open app", systemImage: "arrow.up.forward.app") }
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.jamoSecondary)
         }
         .frame(maxWidth: .infinity)
         .privacySensitive()
