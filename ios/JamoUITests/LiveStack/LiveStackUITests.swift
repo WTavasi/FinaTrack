@@ -1,0 +1,166 @@
+import XCTest
+
+/// DESIGN.md §16, ADR-0030: sign-up, sign-in on a new device and step-up through the real UI
+/// against the local Compose stack (`docker compose up`). Each test makes its own synthetic
+/// account. Skipped when the stack is not running.
+final class LiveStackUITests: XCTestCase {
+    private struct Account {
+        let email: String
+        let password: String
+        let secret: String
+        var lastStep: UInt64
+    }
+
+    private let pin = "246813"
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        let running = await LiveStack.isRunning()
+        try XCTSkipUnless(running, "The local stack is not running (docker compose up -d --wait)")
+    }
+
+    @MainActor
+    func testSignUpReachesHomeAsASettledDevice() async throws {
+        let app = SignedOut.launch()
+        _ = try await signUp(app)
+
+        openSecurityCentre(app)
+        XCTAssertTrue(app.buttons["security-new-codes"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["security-cooling-off"].exists, "The first device is settled")
+        XCTAssertTrue(app.buttons["security-new-codes"].isEnabled)
+    }
+
+    @MainActor
+    func testSignInOnANewDeviceStartsCoolingOff() async throws {
+        var app = SignedOut.launch()
+        var account = try await signUp(app)
+
+        // Signing out deletes this phone's device key, so signing in again is a new device.
+        app = SignedOut.launch()
+        app.buttons["welcome-email"].tap()
+        let email = app.textFields["signin-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        type(account.email, into: email)
+        type(account.password, into: app.secureTextFields["signin-password"])
+        let totp = try await LiveStack.freshTotp(secret: account.secret, after: account.lastStep)
+        account.lastStep = totp.step
+        type(totp.code, into: app.textFields["digits-field"])
+        app.buttons["Sign in"].tap()
+        setUpPin(app)
+
+        openSecurityCentre(app)
+        XCTAssertTrue(app.descendants(matching: .any)["security-cooling-off"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["security-new-codes"].isEnabled, "No security changes during cooling-off")
+    }
+
+    /// Waits out the five minutes a sign-up counts as freshly confirmed (§5.4), so new
+    /// recovery codes ask for an authenticator code first.
+    @MainActor
+    func testNewRecoveryCodesNeedStepUp() async throws {
+        let app = SignedOut.launch()
+        let account = try await signUp(app)
+        openSecurityCentre(app)
+        let newCodes = app.buttons["security-new-codes"]
+        XCTAssertTrue(newCodes.waitForExistence(timeout: 10))
+
+        try await Task.sleep(for: .seconds(5 * 60 + 15))
+        newCodes.tap()
+
+        XCTAssertTrue(app.staticTexts["Confirm it's you"].waitForExistence(timeout: 10), "Step-up is asked for")
+        let totp = try await LiveStack.freshTotp(secret: account.secret, after: account.lastStep)
+        type(totp.code, into: app.textFields["digits-field"])
+
+        XCTAssertTrue(app.staticTexts["Your new recovery codes"].waitForExistence(timeout: 10))
+        tapToggle(app.switches["recovery-saved"])
+        app.buttons["Done"].tap()
+        XCTAssertTrue(newCodes.waitForExistence(timeout: 5))
+    }
+
+    // MARK: Flows
+
+    /// Welcome → details → email code → password → authenticator → recovery codes → PIN → Home.
+    @MainActor
+    private func signUp(_ app: XCUIApplication) async throws -> Account {
+        let email = "ui-\(UUID().uuidString.lowercased())@example.com"
+        let password = "ui test \(UUID().uuidString.prefix(13))"
+
+        app.buttons["welcome-email"].tap()
+        let createAccount = app.buttons["signin-create-account"]
+        XCTAssertTrue(createAccount.waitForExistence(timeout: 5))
+        createAccount.tap()
+        let emailField = app.textFields["signup-email"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 5))
+        type(email, into: emailField)
+        type("Amina", into: app.textFields["signup-name"])
+        app.buttons["Continue"].tap()
+
+        let digits = app.textFields["digits-field"]
+        XCTAssertTrue(digits.waitForExistence(timeout: 10), "Check your email")
+        let emailCode = try await LiveStack.emailedCode(
+            to: email, subject: "Your Jamo code", pattern: #"code to finish signing up is (\d{6})"#
+        )
+        type(emailCode, into: digits)
+
+        let newPassword = app.secureTextFields["signup-password"]
+        XCTAssertTrue(newPassword.waitForExistence(timeout: 10), "Create a password")
+        type(password, into: newPassword)
+        type(password, into: app.secureTextFields["signup-password-confirm"])
+        app.buttons["Continue"].tap()
+
+        let secretText = app.staticTexts["totp-secret"]
+        XCTAssertTrue(secretText.waitForExistence(timeout: 10), "Set up an authenticator")
+        let secret = secretText.label.replacingOccurrences(of: " ", with: "")
+        let totp = try await LiveStack.freshTotp(secret: secret, after: nil)
+        type(totp.code, into: app.textFields["digits-field"])
+
+        let saved = app.switches["recovery-saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "Save your recovery codes")
+        tapToggle(saved)
+        app.buttons["Continue"].tap()
+
+        setUpPin(app)
+        return Account(email: email, password: password, secret: secret, lastStep: totp.step)
+    }
+
+    /// Choose a PIN, enter it again, decline Face ID if offered, and arrive at Home.
+    @MainActor
+    private func setUpPin(_ app: XCUIApplication) {
+        let field = app.secureTextFields["digits-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Choose a PIN")
+        type(pin, into: field)
+        XCTAssertTrue(app.staticTexts["Enter your PIN again"].waitForExistence(timeout: 5))
+        type(pin, into: app.secureTextFields["digits-field"])
+
+        let home = app.buttons["Profile and Security Centre"]
+        let notNow = app.buttons["Not now"]
+        _ = home.waitForExistence(timeout: 10) || notNow.exists
+        if notNow.exists { notNow.tap() }
+        XCTAssertTrue(home.waitForExistence(timeout: 10), "Home")
+    }
+
+    @MainActor
+    private func openSecurityCentre(_ app: XCUIApplication) {
+        app.buttons["Profile and Security Centre"].tap()
+        let link = app.buttons["profile-security-centre"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+    }
+
+    // MARK: Input
+
+    /// Taps until the field has the keyboard, then types; a tap during a keyboard animation can miss.
+    @MainActor
+    private func type(_ text: String, into element: XCUIElement) {
+        for _ in 0..<3 {
+            element.tap()
+            if (element.value(forKey: "hasKeyboardFocus") as? Bool) == true { break }
+        }
+        element.typeText(text)
+    }
+
+    /// Taps the switch itself, at the trailing end of the row.
+    @MainActor
+    private func tapToggle(_ toggle: XCUIElement) {
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    }
+}

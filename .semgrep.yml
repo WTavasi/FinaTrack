@@ -39,8 +39,16 @@ rules:
     message: Cryptography only through ios/Jamo/Security/Crypto (ADR-0007).
     paths:
       include: [/ios/]
-      exclude: [/ios/Jamo/Security/Crypto/]
+      # ADR-0030: live-stack UI tests compute TOTP codes with CryptoKit's HMAC; never ships.
+      exclude: [/ios/Jamo/Security/Crypto/, /ios/JamoUITests/LiveStack/]
     pattern-regex: '^\s*import\s+(CryptoKit|CommonCrypto)\b'
+  - id: live-stack-tests-totp-only
+    languages: [swift]
+    severity: ERROR
+    message: Live-stack UI tests may use CryptoKit's HMAC for TOTP codes only (ADR-0030).
+    paths:
+      include: [/ios/JamoUITests/LiveStack/]
+    pattern-regex: '(^\s*import\s+CommonCrypto\b)|\b(SecRandomCopyBytes|SecKey\w*|CC_SHA\d+|CCCrypt|AES|ChaChaPoly|P256|Curve25519|SecureEnclave)\b'
   - id: no-sms-provider
     languages: [generic]
     severity: ERROR

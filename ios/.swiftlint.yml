@@ -21,9 +21,15 @@ identifier_name:
 custom_rules:
   crypto_outside_layer:
     name: Cryptography outside the crypto layer
-    excluded: "Jamo/Security/Crypto/"
+    excluded: ["Jamo/Security/Crypto/", "JamoUITests/LiveStack/"]
     regex: '(^\s*import\s+(CryptoKit|CommonCrypto)\b)|\b(SecRandomCopyBytes|SecKeyCreateRandomKey|SecKeyCreateSignature|CC_SHA\d+|CCCrypt)\b'
     message: "Cryptography only through Jamo/Security/Crypto (ADR-0007)."
+    severity: error
+  live_stack_crypto_scope:
+    name: Live-stack UI tests compute TOTP only
+    included: "JamoUITests/LiveStack/"
+    regex: '(^\s*import\s+CommonCrypto\b)|\b(SecRandomCopyBytes|SecKey\w*|CC_SHA\d+|CCCrypt|AES|ChaChaPoly|P256|Curve25519|SecureEnclave)\b'
+    message: "Live-stack UI tests may use CryptoKit's HMAC for TOTP codes only (ADR-0030)."
     severity: error
   security_framework_outside_security:
     name: Security framework outside Security/
@@ -49,6 +55,13 @@ custom_rules:
     severity: error
   no_insecure_http:
     name: Plain HTTP URL
+    excluded: "JamoUITests/LiveStack/"
     regex: '"http://'
     message: "App Transport Security has no exceptions (DESIGN.md §9.6)."
+    severity: error
+  live_stack_http_scope:
+    name: Live-stack UI tests reach local Mailpit only
+    included: "JamoUITests/LiveStack/"
+    regex: '"http://(?!127\.0\.0\.1:8025/)'
+    message: "Plain HTTP only to Mailpit at 127.0.0.1:8025 (ADR-0030)."
     severity: error
